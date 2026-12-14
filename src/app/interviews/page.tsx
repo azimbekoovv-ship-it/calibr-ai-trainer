@@ -1,20 +1,10 @@
-import { SectionShell } from "@/components/layout/SectionShell";
+import { Suspense } from "react";
+import { InterviewSetupView } from "@/components/interviews/InterviewSetupView";
 
 export default function InterviewsPage() {
   return (
-    <SectionShell
-      eyebrow="Направление 2"
-      title="Подготовка к собеседованиям"
-      description="Настройка профессионального направления, специализации, уровня и одного из 5 форматов — или загрузка конкретной вакансии для индивидуального интервью."
-      stepLabel="Шаг 2 (Визуальный интерфейс тренажёров)"
-      highlights={[
-        "Свободный ответ",
-        "Тестирование",
-        "Симуляция с уточнениями",
-        "Практические кейсы",
-        "Поиск и исправление ошибок",
-        "Интервью по вакансии",
-      ]}
-    />
+    <Suspense fallback={<div className="h-96 animate-pulse rounded-xl bg-[var(--bg-subtle)]" />}>
+      <InterviewSetupView />
+    </Suspense>
   );
 }

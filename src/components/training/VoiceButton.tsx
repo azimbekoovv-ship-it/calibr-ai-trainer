@@ -1,0 +1,123 @@
+"use client";
+
+import { useRef, useState } from "react";
+import { Mic, Square } from "lucide-react";
+import { Button } from "@/components/ui/Button";
+import { cn } from "@/lib/utils/cn";
+
+interface SpeechRecognitionAlternativeLike {
+  transcript: string;
+}
+
+interface SpeechRecognitionResultLike {
+  isFinal: boolean;
+  0: SpeechRecognitionAlternativeLike;
+}
+
+interface SpeechRecognitionEventLike {
+  resultIndex: number;
+  results: ArrayLike<SpeechRecognitionResultLike>;
+}
+
+interface SpeechRecognitionLike {
+  lang: string;
+  continuous: boolean;
+  interimResults: boolean;
+  onresult: ((event: SpeechRecognitionEventLike) => void) | null;
+  onerror: (() => void) | null;
+  onend: (() => void) | null;
+  start: () => void;
+  stop: () => void;
+}
+
+type SpeechRecognitionCtor = new () => SpeechRecognitionLike;
+
+export function VoiceButton({
+  onTranscript,
+  disabled,
+}: {
+  onTranscript: (text: string) => void;
+  disabled?: boolean;
+}) {
+  const [recording, setRecording] = useState(false);
+  const [lang, setLang] = useState<"ru-RU" | "en-US">("ru-RU");
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+
+  const toggleRecording = () => {
+    if (recording) {
+      recognitionRef.current?.stop();
+      setRecording(false);
+      return;
+    }
+
+    const win = window as unknown as {
+      SpeechRecognition?: SpeechRecognitionCtor;
+      webkitSpeechRecognition?: SpeechRecognitionCtor;
+    };
+    const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
+
+    if (!Ctor) {
+      setStatusMessage("Браузер не поддерживает Web Speech API — серверное распознавание подключится на Шаге 6.");
+      return;
+    }
+
+    setStatusMessage(null);
+    const recognition = new Ctor();
+    recognition.lang = lang;
+    recognition.continuous = true;
+    recognition.interimResults = false;
+
+    recognition.onresult = (event) => {
+      let chunk = "";
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        if (event.results[i].isFinal) {
+          chunk += event.results[i][0].transcript + " ";
+        }
+      }
+      if (chunk.trim()) {
+        onTranscript(chunk.trim());
+      }
+    };
+
+    recognition.onerror = () => {
+      setRecording(false);
+      setStatusMessage("Не удалось получить доступ к микрофону. Проверьте разрешения браузера.");
+    };
+
+    recognition.onend = () => {
+      setRecording(false);
+    };
+
+    recognitionRef.current = recognition;
+    recognition.start();
+    setRecording(true);
+  };
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <Button
+        type="button"
+        variant={recording ? "danger" : "secondary"}
+        size="sm"
+        disabled={disabled}
+        onClick={toggleRecording}
+        className={cn(recording && "animate-pulse")}
+      >
+        {recording ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-3.5 w-3.5" />}
+        {recording ? "Остановить запись" : "Голосовой ответ"}
+      </Button>
+
+      <button
+        type="button"
+        onClick={() => setLang((prev) => (prev === "ru-RU" ? "en-US" : "ru-RU"))}
+        className="rounded-md border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2 py-1 font-mono text-[10px] font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer"
+        title="Переключить язык распознавания речи"
+      >
+        {lang === "ru-RU" ? "RU" : "EN"}
+      </button>
+
+      {statusMessage && <span className="text-[11px] text-[var(--text-tertiary)]">{statusMessage}</span>}
+    </div>
+  );
+}
