@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { Send, Code2, Copy, Check, ExternalLink, Sparkles, Terminal, ArrowRight } from "lucide-react";
+import { Send, Code2, Copy, Check, ExternalLink, Sparkles, Terminal, ArrowRight, AlertCircle } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -12,11 +12,17 @@ import { Input, Textarea, FieldLabel } from "@/components/ui/Input";
 
 type BotScreen = "menu" | "skill" | "question" | "summary";
 
+interface GeneratedLinkResult {
+  code: string;
+  webUrl: string;
+  telegramUrl: string;
+  expiresAt: string;
+}
+
 export function IntegrationsView() {
   const [botScreen, setBotScreen] = useState<BotScreen>("menu");
   const [copiedCurl, setCopiedCurl] = useState(false);
 
-  // Resume Gap Sandbox
   const [position, setPosition] = useState("Senior Frontend Engineer (Next.js / React)");
   const [matchPercent, setMatchPercent] = useState("64");
   const [missingSkills, setMissingSkills] = useState(
@@ -25,21 +31,28 @@ export function IntegrationsView() {
   const [vacancyDescription, setVacancyDescription] = useState(
     "Ищем Senior Frontend Engineer для высоконагруженного маркетплейса. Стек: Next.js 16, React 19, TypeScript, оптимизация производительности и кэширования."
   );
-  const [generatedCode, setGeneratedCode] = useState<string | null>("demo8k4p");
 
-  const curlExample = `curl -X POST https://calibr.vercel.app/api/integrations/resume-gap \\
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [result, setResult] = useState<GeneratedLinkResult | null>(null);
+
+  const parsedSkills = missingSkills
+    .split(",")
+    .map((s) => s.trim())
+    .filter(Boolean);
+
+  const curlExample = `curl -X POST https://<your-domain>/api/integrations/resume-gap \\
   -H "Content-Type: application/json" \\
-  -d '{
-    "position": "${position}",
-    "matchPercent": ${Number(matchPercent) || 64},
-    "missingSkills": ${JSON.stringify(
-      missingSkills
-        .split(",")
-        .map((s) => s.trim())
-        .filter(Boolean)
-    )},
-    "vacancyDescription": "${vacancyDescription.replace(/"/g, '\\"')}"
-  }'`;
+  -d '${JSON.stringify(
+    {
+      position,
+      matchPercent: Number(matchPercent) || 64,
+      missingSkills: parsedSkills,
+      vacancyDescription,
+    },
+    null,
+    2
+  )}'`;
 
   const handleCopyCurl = async () => {
     try {
@@ -51,10 +64,32 @@ export function IntegrationsView() {
     }
   };
 
-  const handleGeneratePreview = (e: React.FormEvent) => {
+  const handleGenerateReal = async (e: React.FormEvent) => {
     e.preventDefault();
-    const randomCode = Math.random().toString(36).slice(2, 10);
-    setGeneratedCode(randomCode);
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch("/api/integrations/resume-gap", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          position: position.trim(),
+          matchPercent: Number(matchPercent) || 0,
+          missingSkills: parsedSkills,
+          vacancyDescription: vacancyDescription.trim(),
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Не удалось создать персональные ссылки.");
+        return;
+      }
+      setResult(data);
+    } catch {
+      setError("Сетевая ошибка при вызове API.");
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -71,7 +106,6 @@ export function IntegrationsView() {
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Left: Interactive Telegram Bot Preview */}
         <div className="space-y-4 lg:col-span-5">
           <Card>
             <CardHeader>
@@ -81,7 +115,7 @@ export function IntegrationsView() {
                   Telegram-бот на inline-кнопках
                 </CardTitle>
                 <CardDescription>
-                  Интерактивный прототип: управление без текстовых команд, ответы текстом или голосом
+                  Интерактивный превью-сценарий: управление без текстовых команд, ответы текстом или голосом
                 </CardDescription>
               </div>
               <Badge tone="accent" mono>
@@ -89,7 +123,6 @@ export function IntegrationsView() {
               </Badge>
             </CardHeader>
             <CardContent className="space-y-3">
-              {/* Mock Telegram Chat Frame */}
               <div className="rounded-2xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)] p-4 space-y-3">
                 <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-2.5">
                   <div className="flex items-center gap-2">
@@ -98,7 +131,7 @@ export function IntegrationsView() {
                     </span>
                     <div>
                       <div className="text-xs font-semibold text-[var(--text-primary)]">CALIBR Trainer Bot</div>
-                      <div className="text-[10px] text-[var(--text-tertiary)]">бот · webhook на Vercel</div>
+                      <div className="text-[10px] text-[var(--text-tertiary)]">grammy · PostgreSQL FSM</div>
                     </div>
                   </div>
                   <Badge tone="outline" mono>
@@ -106,22 +139,21 @@ export function IntegrationsView() {
                   </Badge>
                 </div>
 
-                {/* Bot Message Bubble */}
                 <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-surface)] p-3.5 text-xs leading-relaxed text-[var(--text-primary)] space-y-2">
                   {botScreen === "menu" && (
                     <>
-                      <div className="font-semibold">Добро пожаловать в CALIBR</div>
+                      <div className="font-semibold">Главное меню CALIBR</div>
                       <p className="text-[var(--text-secondary)]">
-                        Выберите направление тренировки, свою тему или откройте пробелы резюме. Все действия — по кнопкам
-                        ниже.
+                        Выберите направление тренировки, свою тему, очередь ошибок или пробелы резюме. Все действия — по
+                        кнопкам ниже.
                       </p>
                     </>
                   )}
                   {botScreen === "skill" && (
                     <>
-                      <div className="font-semibold">Выберите конкретный навык или методику</div>
+                      <div className="font-semibold">Выберите методику или навык</div>
                       <p className="text-[var(--text-secondary)]">
-                        Можно выбрать любую из 12 методик продаж, формат интервью или конкретный пробел из резюме.
+                        Доступны все 12 методик продаж, 5 форматов интервью и недостающие навыки из конструктора резюме.
                       </p>
                     </>
                   )}
@@ -133,7 +165,7 @@ export function IntegrationsView() {
                         платить 120 000 ₽/мес?»
                       </p>
                       <p className="text-[11px] text-[var(--text-tertiary)]">
-                        Отправьте текстовый или голосовой ответ прямо в чат.
+                        Ответьте текстом или отправьте голосовое сообщение в чат.
                       </p>
                     </>
                   )}
@@ -141,14 +173,12 @@ export function IntegrationsView() {
                     <>
                       <div className="font-semibold text-[var(--score-high)]">Тренировка завершена · 84/100</div>
                       <p className="text-[var(--text-secondary)]">
-                        Сильные стороны: оцифрована потеря лидов и снят риск внедрения. Зона роста: усилить закрывающий
-                        CTA с конкретным временем.
+                        Итог сохранён в ваш профиль CALIBR. Откройте полный разбор в вебе или начните новую сессию.
                       </p>
                     </>
                   )}
                 </div>
 
-                {/* Inline Keyboard Buttons */}
                 <div className="grid grid-cols-2 gap-1.5">
                   {botScreen === "menu" && (
                     <>
@@ -178,7 +208,7 @@ export function IntegrationsView() {
                         onClick={() => setBotScreen("skill")}
                         className="rounded-lg border border-[var(--border-strong)] bg-[var(--bg-surface)] px-2.5 py-2 text-[11px] font-medium text-[var(--text-primary)] hover:border-[var(--accent)] cursor-pointer"
                       >
-                        Пробелы резюме
+                        Ошибки / Пробелы
                       </button>
                     </>
                   )}
@@ -239,15 +269,13 @@ export function IntegrationsView() {
                   )}
 
                   {botScreen === "summary" && (
-                    <>
-                      <button
-                        type="button"
-                        onClick={() => setBotScreen("menu")}
-                        className="col-span-2 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-2 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
-                      >
-                        Новая тренировка
-                      </button>
-                    </>
+                    <button
+                      type="button"
+                      onClick={() => setBotScreen("menu")}
+                      className="col-span-2 rounded-lg border border-[var(--accent)] bg-[var(--accent-soft)] px-2.5 py-2 text-[11px] font-semibold text-[var(--accent)] cursor-pointer"
+                    >
+                      Новая тренировка
+                    </button>
                   )}
                 </div>
               </div>
@@ -255,7 +283,10 @@ export function IntegrationsView() {
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-3 text-[11px] text-[var(--text-secondary)] space-y-1">
                 <div className="font-semibold text-[var(--text-primary)]">Деплой без доработок:</div>
                 <div>
-                  • Production (Vercel): <code className="font-mono text-[10px]">POST /api/telegram/webhook</code>
+                  • Vercel Webhook: <code className="font-mono text-[10px]">POST /api/telegram/webhook</code>
+                </div>
+                <div>
+                  • Регистрация webhook: <code className="font-mono text-[10px]">npm run bot:set-webhook</code>
                 </div>
                 <div>
                   • Локальный запуск: <code className="font-mono text-[10px]">npm run bot:dev</code> (long-polling)
@@ -265,7 +296,6 @@ export function IntegrationsView() {
           </Card>
         </div>
 
-        {/* Right: Open Resume Gap API Docs + Sandbox */}
         <div className="space-y-4 lg:col-span-7">
           <Card>
             <CardHeader>
@@ -275,8 +305,8 @@ export function IntegrationsView() {
                   Открытое API конструктора резюме
                 </CardTitle>
                 <CardDescription>
-                  Принимает должность, процент совпадения, недостающие навыки и описание вакансии — возвращает короткие
-                  ссылки на веб-тренажёр и Telegram-бот
+                  Реальный вызов POST /api/integrations/resume-gap — сохраняет пакет пробелов в PostgreSQL и выдаёт
+                  короткие ссылки
                 </CardDescription>
               </div>
               <Badge tone="high" mono>
@@ -284,11 +314,18 @@ export function IntegrationsView() {
               </Badge>
             </CardHeader>
             <CardContent className="space-y-4">
-              <form onSubmit={handleGeneratePreview} className="space-y-3">
+              {error && (
+                <div className="flex items-start gap-2 rounded-xl border border-[var(--score-low)] bg-[var(--score-low-soft)] p-3 text-xs text-[var(--score-low)]">
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <form onSubmit={handleGenerateReal} className="space-y-3">
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-4">
                   <div className="sm:col-span-3">
                     <FieldLabel htmlFor="gap-pos">Должность (position)</FieldLabel>
-                    <Input id="gap-pos" value={position} onChange={(e) => setPosition(e.target.value)} />
+                    <Input id="gap-pos" value={position} onChange={(e) => setPosition(e.target.value)} required />
                   </div>
                   <div>
                     <FieldLabel htmlFor="gap-pct">Совпадение (%)</FieldLabel>
@@ -299,6 +336,7 @@ export function IntegrationsView() {
                       max={100}
                       value={matchPercent}
                       onChange={(e) => setMatchPercent(e.target.value)}
+                      required
                     />
                   </div>
                 </div>
@@ -307,7 +345,12 @@ export function IntegrationsView() {
                   <FieldLabel htmlFor="gap-skills" hint="Через запятую">
                     Недостающие навыки (missingSkills)
                   </FieldLabel>
-                  <Input id="gap-skills" value={missingSkills} onChange={(e) => setMissingSkills(e.target.value)} />
+                  <Input
+                    id="gap-skills"
+                    value={missingSkills}
+                    onChange={(e) => setMissingSkills(e.target.value)}
+                    required
+                  />
                 </div>
 
                 <div>
@@ -317,32 +360,31 @@ export function IntegrationsView() {
                     value={vacancyDescription}
                     onChange={(e) => setVacancyDescription(e.target.value)}
                     className="min-h-[80px]"
+                    required
                   />
                 </div>
 
-                <Button type="submit" variant="primary" size="md">
+                <Button type="submit" variant="primary" size="md" loading={submitting}>
                   <Sparkles className="h-4 w-4" />
-                  Сгенерировать персональные ссылки
+                  {submitting ? "Создаю ссылки..." : "Отправить запрос и получить ссылки"}
                 </Button>
               </form>
 
-              {generatedCode && (
+              {result && (
                 <div className="rounded-xl border border-[var(--accent-border)] bg-[var(--accent-soft)]/50 p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
                     <span className="text-xs font-semibold text-[var(--text-primary)]">
-                      Результат (код <span className="font-mono text-[var(--accent)]">{generatedCode}</span>)
+                      Создан пакет <span className="font-mono text-[var(--accent)]">{result.code}</span>
                     </span>
-                    <Badge tone="accent" mono>
+                    <Badge tone="high" mono>
                       201 Created
                     </Badge>
                   </div>
 
                   <div className="space-y-2 text-xs">
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
-                      <span className="font-mono text-[11px] text-[var(--text-primary)] truncate">
-                        /gap/{generatedCode}
-                      </span>
-                      <Link href={`/gap/${generatedCode}`}>
+                      <span className="font-mono text-[11px] text-[var(--text-primary)] truncate">{result.webUrl}</span>
+                      <Link href={`/gap/${result.code}`}>
                         <Button variant="secondary" size="sm">
                           Открыть веб-тренажёр
                           <ArrowRight className="h-3.5 w-3.5" />
@@ -352,12 +394,14 @@ export function IntegrationsView() {
 
                     <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-surface)] px-3 py-2">
                       <span className="font-mono text-[11px] text-[var(--text-secondary)] truncate">
-                        https://t.me/calibr_trainer_bot?start=gap_{generatedCode}
+                        {result.telegramUrl}
                       </span>
-                      <Badge tone="neutral">
-                        <ExternalLink className="h-3 w-3" />
-                        Telegram Deep-Link
-                      </Badge>
+                      <a href={result.telegramUrl} target="_blank" rel="noreferrer">
+                        <Button variant="ghost" size="sm">
+                          Telegram
+                          <ExternalLink className="h-3 w-3" />
+                        </Button>
+                      </a>
                     </div>
                   </div>
                 </div>
@@ -365,7 +409,6 @@ export function IntegrationsView() {
             </CardContent>
           </Card>
 
-          {/* cURL Documentation Card */}
           <Card>
             <CardHeader>
               <div className="flex items-center gap-2">

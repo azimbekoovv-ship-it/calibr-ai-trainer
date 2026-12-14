@@ -1,10 +1,20 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
-import { ArrowRight, Send, Target, CheckCircle2, FileText, ChevronDown, ChevronUp } from "lucide-react";
+import {
+  ArrowRight,
+  Send,
+  Target,
+  CheckCircle2,
+  FileText,
+  ChevronDown,
+  ChevronUp,
+  Loader2,
+  AlertCircle,
+} from "lucide-react";
 import { INTERVIEW_FORMATS, type InterviewFormat } from "@/data/interview-domains";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
@@ -19,53 +29,104 @@ export interface ResumeGapPayload {
   matchPercent: number;
   missingSkills: string[];
   vacancyDescription: string;
-  candidateName?: string;
+  candidateName?: string | null;
+  telegramUrl?: string;
 }
 
-const DEFAULT_PREVIEW_GAP: ResumeGapPayload = {
-  code: "demo8k4p",
-  position: "Senior Frontend Engineer (Next.js / React)",
-  matchPercent: 64,
-  missingSkills: [
-    "Next.js App Router caching & revalidation",
-    "Core Web Vitals (LCP / INP) оптимизация",
-    "Web Security (CSP, XSS, CSRF)",
-    "System Design высоконагруженного фронтенда",
-  ],
-  vacancyDescription:
-    "Ищем Senior Frontend Engineer для развития высоконагруженного маркетплейса. Задачи: проектирование архитектуры на Next.js App Router и React 19, оптимизация Core Web Vitals, кэширование на уровне сервера и CDN, защита клиентских потоков (CSP/XSS/CSRF) и проведение code review.",
-  candidateName: "Кандидат",
-};
-
-export function ResumeGapLandingView({
-  code,
-  initialData,
-}: {
-  code: string;
-  initialData?: ResumeGapPayload;
-}) {
+export function ResumeGapLandingView({ code }: { code: string }) {
   const router = useRouter();
-  const data = initialData ?? { ...DEFAULT_PREVIEW_GAP, code };
+  const [data, setData] = useState<ResumeGapPayload | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const [selectedSkill, setSelectedSkill] = useState<string>("__all__");
   const [format, setFormat] = useState<InterviewFormat>("interview_sim");
   const [showVacancy, setShowVacancy] = useState(false);
+  const [starting, setStarting] = useState(false);
+  const [startError, setStartError] = useState<string | null>(null);
 
-  const handleStart = () => {
-    const focusLabel =
-      selectedSkill === "__all__"
-        ? `${data.position} · Все пробелы (${data.missingSkills.length})`
-        : `${data.position} · ${selectedSkill}`;
+  useEffect(() => {
+    let active = true;
+    fetch(`/api/integrations/resume-gap/${encodeURIComponent(code)}`)
+      .then((res) => res.json().then((body) => ({ ok: res.ok, body })))
+      .then(({ ok, body }) => {
+        if (!active) return;
+        if (!ok) {
+          setLoadError(body.error || "Персональная ссылка не найдена или истекла.");
+          return;
+        }
+        setData(body);
+      })
+      .catch(() => {
+        if (active) setLoadError("Не удалось загрузить данные по персональной ссылке.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [code]);
 
-    const params = new URLSearchParams({
-      track: "interview",
-      format,
-      specialization: focusLabel,
-      difficulty: "senior",
-      gapCode: code,
-    });
-    router.push(`/session/gap-${code}?${params.toString()}`);
+  const handleStart = async () => {
+    if (!data) return;
+    setStartError(null);
+    setStarting(true);
+    try {
+      const res = await fetch("/api/training/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track: "interview",
+          format,
+          specialization: data.position,
+          difficulty: "adaptive",
+          resumeGapCode: data.code,
+          selectedGapSkill: selectedSkill,
+        }),
+      });
+      const body = await res.json();
+      if (!res.ok) {
+        setStartError(body.error || "Не удалось запустить тренировку по пробелам.");
+        return;
+      }
+      router.push(`/session/${body.session.id}`);
+    } catch {
+      setStartError("Сетевая ошибка при запуске тренировки.");
+    } finally {
+      setStarting(false);
+    }
   };
+
+  if (loading) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 gap-3 text-xs text-[var(--text-secondary)]">
+        <Loader2 className="h-6 w-6 animate-spin text-[var(--accent)]" />
+        <span>Загружаю персональную карту пробелов...</span>
+      </div>
+    );
+  }
+
+  if (!data) {
+    return (
+      <Card className="p-8 text-center space-y-4">
+        <AlertCircle className="mx-auto h-8 w-8 text-[var(--score-low)]" />
+        <div className="text-sm font-semibold text-[var(--text-primary)]">{loadError || "Ссылка не найдена"}</div>
+        <div className="flex justify-center gap-2">
+          <Link href="/integrations">
+            <Button variant="primary" size="sm">
+              Создать ссылку в песочнице API
+            </Button>
+          </Link>
+          <Link href="/interviews">
+            <Button variant="secondary" size="sm">
+              Перейти к собеседованиям
+            </Button>
+          </Link>
+        </div>
+      </Card>
+    );
+  }
 
   return (
     <motion.div
@@ -75,22 +136,30 @@ export function ResumeGapLandingView({
       className="space-y-6"
     >
       <PageHeader
-        eyebrow={`Персональная ссылка из конструктора резюме · /gap/${code}`}
+        eyebrow={`Персональная ссылка из конструктора резюме · /gap/${data.code}`}
         title={`Тренировка по пробелам: ${data.position}`}
         description="AI уже учёл описание вакансии и список недостающих навыков из вашего резюме. Выберите конкретный пробел или пройдите комплексную тренировку."
         actions={
-          <Link href="/integrations">
-            <Button variant="secondary" size="sm">
-              <Send className="h-3.5 w-3.5" />
-              Продолжить в Telegram
-            </Button>
-          </Link>
+          data.telegramUrl ? (
+            <a href={data.telegramUrl} target="_blank" rel="noreferrer">
+              <Button variant="secondary" size="sm">
+                <Send className="h-3.5 w-3.5" />
+                Продолжить в Telegram
+              </Button>
+            </a>
+          ) : undefined
         }
       />
 
+      {startError && (
+        <div className="flex items-start gap-2 rounded-xl border border-[var(--score-low)] bg-[var(--score-low-soft)] p-3.5 text-xs text-[var(--score-low)]">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{startError}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         <div className="space-y-5 lg:col-span-8">
-          {/* Match Card */}
           <Card>
             <CardContent className="p-5 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
               <div className="flex items-center gap-4">
@@ -111,7 +180,6 @@ export function ResumeGapLandingView({
             </CardContent>
           </Card>
 
-          {/* Missing Skills Map */}
           <Card>
             <CardHeader>
               <div>
@@ -168,7 +236,6 @@ export function ResumeGapLandingView({
             </CardContent>
           </Card>
 
-          {/* Format selector */}
           <Card>
             <CardHeader>
               <div>
@@ -199,7 +266,6 @@ export function ResumeGapLandingView({
             </CardContent>
           </Card>
 
-          {/* Collapsible Vacancy Context */}
           <Card>
             <button
               type="button"
@@ -226,7 +292,6 @@ export function ResumeGapLandingView({
           </Card>
         </div>
 
-        {/* Sticky Launch Card */}
         <div className="lg:col-span-4 lg:sticky lg:top-20">
           <Card>
             <CardHeader>
@@ -239,7 +304,7 @@ export function ResumeGapLandingView({
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between gap-2 py-1 border-b border-[var(--border-hairline)]">
                   <span className="text-[var(--text-tertiary)]">Код пакета</span>
-                  <span className="font-mono font-semibold text-[var(--text-primary)]">{code}</span>
+                  <span className="font-mono font-semibold text-[var(--text-primary)]">{data.code}</span>
                 </div>
                 <div className="flex justify-between gap-2 py-1 border-b border-[var(--border-hairline)]">
                   <span className="text-[var(--text-tertiary)]">Фокус</span>
@@ -255,9 +320,15 @@ export function ResumeGapLandingView({
                 </div>
               </div>
 
-              <Button variant="primary" size="lg" className="w-full" onClick={handleStart}>
-                Начать тренировку по пробелам
-                <ArrowRight className="h-4 w-4" />
+              <Button
+                variant="primary"
+                size="lg"
+                loading={starting}
+                className="w-full"
+                onClick={() => void handleStart()}
+              >
+                {starting ? "AI готовит тренировку..." : "Начать тренировку по пробелам"}
+                {!starting && <ArrowRight className="h-4 w-4" />}
               </Button>
             </CardContent>
           </Card>

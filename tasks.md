@@ -64,10 +64,10 @@
 - [x] **8.4** Реализовать реальную аналитику (`GET /api/analytics/dashboard`) и архив истории (`GET /api/history`, `GET /api/history/[id]`) с серверными фильтрами и экспортом отчёта (Markdown / JSON / печать); полностью подключить `/` и `/history` к БД без заглушек.
 
 ### Шаг 9. Открытое Resume Gap API и встроенный Telegram-бот (webhook + локальный polling)
-- [ ] **9.1** Реализовать открытое API интеграции с внешним конструктором резюме: `POST /api/integrations/resume-gap` (валидация Zod, CORS, rate-limit, сохранение в `resume_gap_links`, возврат коротких `webUrl` и `telegramUrl`) и `GET /api/integrations/resume-gap/[code]`; подключить `/gap/[code]` и песочницу `/integrations`.
-- [ ] **9.2** Установить `grammy` и реализовать ядро Telegram-бота (`src/lib/telegram/`) с хранением состояния в PostgreSQL (`telegram_sessions`) и полным управлением через inline-кнопки без текстовых команд: выбор направления, своей темы, конкретного навыка/методики, «Подсказка», «Следующий вопрос», «Завершить с итогами».
-- [ ] **9.3** Подключить в Telegram-боте текстовые и голосовые ответы (распознавание через общий Speech-сервис), deep-link `/start gap_<code>` для старта по пробелам резюме, привязку к веб-профилю и переход к полному веб-отчёту.
-- [ ] **9.4** Подключить Vercel Webhook (`POST /api/telegram/webhook` с проверкой `TELEGRAM_WEBHOOK_SECRET`), скрипт локального запуска (`npm run bot:dev` — long-polling) и скрипт регистрации webhook (`npm run bot:set-webhook`).
+- [x] **9.1** Реализовать открытое API интеграции с внешним конструктором резюме: `POST /api/integrations/resume-gap` (валидация Zod, CORS, rate-limit, сохранение в `resume_gap_links`, возврат коротких `webUrl` и `telegramUrl`) и `GET /api/integrations/resume-gap/[code]`; подключить `/gap/[code]` и песочницу `/integrations`.
+- [x] **9.2** Установить `grammy` и реализовать ядро Telegram-бота (`src/lib/telegram/`) с хранением состояния в PostgreSQL (`telegram_sessions`) и полным управлением через inline-кнопки без текстовых команд: выбор направления, своей темы, конкретного навыка/методики, «Подсказка», «Следующий вопрос», «Завершить с итогами».
+- [x] **9.3** Подключить в Telegram-боте текстовые и голосовые ответы (распознавание через общий Speech-сервис), deep-link `/start gap_<code>` для старта по пробелам резюме, привязку к веб-профилю и переход к полному веб-отчёту.
+- [x] **9.4** Подключить Vercel Webhook (`POST /api/telegram/webhook` с проверкой `TELEGRAM_WEBHOOK_SECRET`), скрипт локального запуска (`npm run bot:dev` — long-polling) и скрипт регистрации webhook (`npm run bot:set-webhook`).
 
 ### Шаг 10. Финальная полировка, аудит безопасности, сквозная проверка и документация деплоя
 - [ ] **10.1** Провести аудит адаптивности (Desktop / Tablet / Mobile), светлой и тёмной тем, клавиатурной доступности, обработки ошибок/пустых состояний и убедиться в полном отсутствии имитаций и заглушек.
