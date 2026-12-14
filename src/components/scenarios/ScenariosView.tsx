@@ -207,26 +207,43 @@ export function ScenariosView() {
     }
   };
 
-  const handleLaunch = (item: ScenarioRecord) => {
-    if (item.track === "sales") {
-      const params = new URLSearchParams({
-        track: "sales",
-        scenarioId: item.id,
-        methodology: item.configJson.methodology ?? "PAS",
-        format: item.configJson.salesFormat ?? "client_sim",
-        persona: item.configJson.clientPersona ?? "skeptical",
-        industry: item.configJson.targetAudience || "Свой сценарий",
-        product: item.configJson.product || item.title,
+  const handleLaunch = async (item: ScenarioRecord) => {
+    setError(null);
+    setSaving(true);
+    try {
+      const res = await fetch("/api/training/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(
+          item.track === "sales"
+            ? {
+                track: "sales",
+                scenarioId: item.id,
+                methodology: item.configJson.methodology ?? "PAS",
+                format: item.configJson.salesFormat ?? "client_sim",
+                clientPersona: item.configJson.clientPersona ?? "skeptical",
+                domain: item.configJson.targetAudience || "Свой сценарий",
+                difficulty: "adaptive",
+              }
+            : {
+                track: "interview",
+                scenarioId: item.id,
+                format: item.configJson.interviewFormat ?? "interview_sim",
+                specialization: item.configJson.role || item.title,
+                difficulty: "adaptive",
+              }
+        ),
       });
-      router.push(`/session/${item.id}?${params.toString()}`);
-    } else {
-      const params = new URLSearchParams({
-        track: "interview",
-        scenarioId: item.id,
-        format: item.configJson.interviewFormat ?? "interview_sim",
-        specialization: item.configJson.role || item.title,
-      });
-      router.push(`/session/${item.id}?${params.toString()}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Не удалось запустить тренировку по сценарию.");
+        return;
+      }
+      router.push(`/session/${data.session.id}`);
+    } catch {
+      setError("Сетевая ошибка при запуске сценария.");
+    } finally {
+      setSaving(false);
     }
   };
 

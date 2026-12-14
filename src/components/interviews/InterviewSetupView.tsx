@@ -12,6 +12,7 @@ import {
   Sparkles,
   Check,
   Briefcase,
+  AlertCircle,
 } from "lucide-react";
 import {
   INTERVIEW_DOMAINS,
@@ -19,6 +20,7 @@ import {
   INTERVIEW_GRADES,
   type InterviewFormat,
 } from "@/data/interview-domains";
+import type { VacancyContextJson } from "@/db/schema";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -60,61 +62,6 @@ const SAMPLE_VACANCIES = [
   },
 ];
 
-interface VacancyPreviewAnalysis {
-  position: string;
-  grade: string;
-  mustHave: string[];
-  interviewFocus: string[];
-  questionPlan: string[];
-}
-
-function extractPreviewVacancyAnalysis(text: string): VacancyPreviewAnalysis {
-  const lower = text.toLowerCase();
-  const isProduct = lower.includes("product") || lower.includes("юнит-экономик") || lower.includes("a/b");
-  const isBackend = lower.includes("backend") || lower.includes("sql") && !isProduct || lower.includes("go ") || lower.includes("postgres");
-  const isSenior = lower.includes("senior") || lower.includes("4 лет") || lower.includes("архитектур");
-
-  if (isProduct) {
-    return {
-      position: "Product Manager (B2B SaaS)",
-      grade: isSenior ? "Senior" : "Middle",
-      mustHave: ["Юнит-экономика (CAC/LTV)", "Когортный анализ и SQL", "Customer Discovery", "A/B-тестирование", "Снижение Churn"],
-      interviewFocus: ["Диагностика падения активации", "Приоритизация гипотез при ограниченном ресурсе", "Защита метрик перед CFO"],
-      questionPlan: [
-        "Разбор падения Retention 30-го дня на 8% после релиза онбординга",
-        "Проектирование A/B-теста на B2B-выборке с малым числом аккаунтов",
-        "Расчёт payback period и выбор ценовой модели для Enterprise-сегмента",
-      ],
-    };
-  }
-
-  if (isBackend) {
-    return {
-      position: "Backend Engineer",
-      grade: isSenior ? "Senior" : "Middle",
-      mustHave: ["PostgreSQL и индексы", "Транзакции и изоляция", "REST/API архитектура", "Отказоустойчивость", "Профилирование"],
-      interviewFocus: ["Оптимизация медленных запросов", "Идемпотентность и очереди", "Поиск гонок данных"],
-      questionPlan: [
-        "Диагностика деградации SQL-запроса и выбор композитного индекса",
-        "Проектирование идемпотентного обработчика вебхуков под пиковой нагрузкой",
-        "Поиск deadlock и race condition в транзакционном коде",
-      ],
-    };
-  }
-
-  return {
-    position: text.match(/Позиция:\s*(.+)/i)?.[1]?.trim() || "Senior Frontend Engineer (React / Next.js)",
-    grade: isSenior ? "Senior" : "Middle",
-    mustHave: ["Next.js App Router & RSC", "TypeScript & React 19", "Core Web Vitals (LCP/INP)", "Кэширование и SSR", "Web Security (XSS/CSRF)"],
-    interviewFocus: ["Архитектурные компромиссы SSR vs Client", "Профилирование ререндеров и памяти", "Code Review и поиск багов"],
-    questionPlan: [
-      "Проектирование стратегии кэширования и инвалидации в Next.js App Router",
-      "Поиск утечки памяти и race condition в клиентском хуке загрузки данных",
-      "План снижения INP и bundle size на странице каталога с фильтрами",
-    ],
-  };
-}
-
 export function InterviewSetupView() {
   const router = useRouter();
   const [setupMode, setSetupMode] = useState<"domain" | "vacancy">("domain");
@@ -122,14 +69,18 @@ export function InterviewSetupView() {
   const [domainId, setDomainId] = useState(INTERVIEW_DOMAINS[0].id);
   const [specialization, setSpecialization] = useState(INTERVIEW_DOMAINS[0].specializations[0]);
   const [customSpecialization, setCustomSpecialization] = useState("");
-  const [grade, setGrade] = useState<string>("adaptive");
+  const [grade, setGrade] = useState<"adaptive" | "junior" | "middle" | "senior" | "expert">("adaptive");
   const [format, setFormat] = useState<InterviewFormat>("interview_sim");
 
   const [vacancyText, setVacancyText] = useState("");
-  const [vacancyAnalysis, setVacancyAnalysis] = useState<VacancyPreviewAnalysis | null>(null);
+  const [vacancyAnalysis, setVacancyAnalysis] = useState<VacancyContextJson | null>(null);
+  const [analyzingVacancy, setAnalyzingVacancy] = useState(false);
 
   const [isExam, setIsExam] = useState(false);
   const [examMinutes, setExamMinutes] = useState(15);
+
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
 
   const activeDomain = INTERVIEW_DOMAINS.find((d) => d.id === domainId) ?? INTERVIEW_DOMAINS[0];
   const activeFormat = INTERVIEW_FORMATS.find((f) => f.id === format) ?? INTERVIEW_FORMATS[0];
@@ -142,9 +93,27 @@ export function InterviewSetupView() {
     }
   };
 
-  const handleAnalyzeVacancy = () => {
-    if (!vacancyText.trim()) return;
-    setVacancyAnalysis(extractPreviewVacancyAnalysis(vacancyText));
+  const handleAnalyzeVacancy = async () => {
+    if (vacancyText.trim().length < 20) return;
+    setError(null);
+    setAnalyzingVacancy(true);
+    try {
+      const res = await fetch("/api/interviews/analyze-vacancy", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ vacancyText: vacancyText.trim() }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Не удалось разобрать вакансию.");
+        return;
+      }
+      setVacancyAnalysis(data.analysis);
+    } catch {
+      setError("Сетевая ошибка при анализе вакансии.");
+    } finally {
+      setAnalyzingVacancy(false);
+    }
   };
 
   const resolvedSpecialization =
@@ -154,18 +123,36 @@ export function InterviewSetupView() {
         ? customSpecialization.trim() || "Специалист"
         : specialization;
 
-  const handleStart = () => {
-    const params = new URLSearchParams({
-      track: "interview",
-      format,
-      domain: setupMode === "vacancy" ? "По вакансии" : activeDomain.label,
-      specialization: resolvedSpecialization,
-      difficulty: grade,
-      exam: isExam ? "1" : "0",
-      examMin: String(examMinutes),
-      mode: setupMode,
-    });
-    router.push(`/session/preview-interview?${params.toString()}`);
+  const handleStart = async () => {
+    setError(null);
+    setStarting(true);
+    try {
+      const res = await fetch("/api/training/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track: "interview",
+          format,
+          domain: setupMode === "vacancy" ? "По вакансии" : activeDomain.label,
+          specialization: resolvedSpecialization,
+          difficulty: grade,
+          isExam,
+          examMinutes,
+          vacancyContext: setupMode === "vacancy" ? vacancyAnalysis : null,
+          vacancyText: setupMode === "vacancy" && !vacancyAnalysis ? vacancyText.trim() : undefined,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Не удалось запустить собеседование.");
+        return;
+      }
+      router.push(`/session/${data.session.id}`);
+    } catch {
+      setError("Сетевая ошибка при создании сессии.");
+    } finally {
+      setStarting(false);
+    }
   };
 
   return (
@@ -182,7 +169,10 @@ export function InterviewSetupView() {
         actions={
           <Tabs
             value={setupMode}
-            onChange={setSetupMode}
+            onChange={(next) => {
+              setSetupMode(next);
+              setError(null);
+            }}
             options={[
               { value: "domain", label: "По специализации" },
               { value: "vacancy", label: "По конкретной вакансии" },
@@ -191,100 +181,109 @@ export function InterviewSetupView() {
         }
       />
 
+      {error && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--score-low)] bg-[var(--score-low-soft)] p-4 text-xs text-[var(--score-low)]">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
         <div className="space-y-6 lg:col-span-8">
           {setupMode === "domain" ? (
-            <>
-              {/* 1. Domain & Specialization */}
-              <Card>
-                <CardHeader>
-                  <div>
-                    <CardTitle>1. Профессиональное направление и специализация</CardTitle>
-                    <CardDescription>Выберите область и конкретную роль для генерации профильных вопросов</CardDescription>
-                  </div>
-                </CardHeader>
-                <CardContent className="space-y-4">
-                  <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
-                    {INTERVIEW_DOMAINS.map((item) => {
-                      const selected = item.id === domainId;
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          onClick={() => handleDomainChange(item.id)}
-                          className={cn(
-                            "flex flex-col items-start rounded-xl border p-3.5 text-left transition-all cursor-pointer",
-                            selected
-                              ? "border-[var(--accent)] bg-[var(--accent-soft)]"
-                              : "border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
-                          )}
-                        >
-                          <div className="flex w-full items-center justify-between gap-2">
-                            <span className="text-xs font-semibold text-[var(--text-primary)]">{item.label}</span>
-                            {selected && (
-                              <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)] text-white dark:text-[#0d0f12]">
-                                <Check className="h-2.5 w-2.5" />
-                              </span>
-                            )}
-                          </div>
-                          <p className="mt-1 text-[11px] leading-snug text-[var(--text-secondary)]">
-                            {item.description}
-                          </p>
-                        </button>
-                      );
-                    })}
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
-                    <div>
-                      <FieldLabel htmlFor="interview-spec">Специализация</FieldLabel>
-                      <Select
-                        id="interview-spec"
-                        value={specialization}
-                        onChange={(e) => setSpecialization(e.target.value)}
+            <Card>
+              <CardHeader>
+                <div>
+                  <CardTitle>1. Профессиональное направление и специализация</CardTitle>
+                  <CardDescription>Выберите область и конкретную роль для генерации профильных вопросов</CardDescription>
+                </div>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 md:grid-cols-3">
+                  {INTERVIEW_DOMAINS.map((item) => {
+                    const selected = item.id === domainId;
+                    return (
+                      <button
+                        key={item.id}
+                        type="button"
+                        onClick={() => handleDomainChange(item.id)}
+                        className={cn(
+                          "flex flex-col items-start rounded-xl border p-3.5 text-left transition-all cursor-pointer",
+                          selected
+                            ? "border-[var(--accent)] bg-[var(--accent-soft)]"
+                            : "border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:border-[var(--border-strong)]"
+                        )}
                       >
-                        {activeDomain.specializations.map((spec) => (
-                          <option key={spec} value={spec}>
-                            {spec}
-                          </option>
-                        ))}
-                        <option value="__custom__">Указать свою роль...</option>
-                      </Select>
-                      {specialization === "__custom__" && (
-                        <Input
-                          className="mt-2"
-                          placeholder="Например: Staff Security Engineer"
-                          value={customSpecialization}
-                          onChange={(e) => setCustomSpecialization(e.target.value)}
-                        />
-                      )}
-                    </div>
+                        <div className="flex w-full items-center justify-between gap-2">
+                          <span className="text-xs font-semibold text-[var(--text-primary)]">{item.label}</span>
+                          {selected && (
+                            <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[var(--accent)] text-white dark:text-[#0d0f12]">
+                              <Check className="h-2.5 w-2.5" />
+                            </span>
+                          )}
+                        </div>
+                        <p className="mt-1 text-[11px] leading-snug text-[var(--text-secondary)]">
+                          {item.description}
+                        </p>
+                      </button>
+                    );
+                  })}
+                </div>
 
-                    <div>
-                      <FieldLabel htmlFor="interview-grade">Уровень сложности (грейд)</FieldLabel>
-                      <Select id="interview-grade" value={grade} onChange={(e) => setGrade(e.target.value)}>
-                        {INTERVIEW_GRADES.map((g) => (
-                          <option key={g.id} value={g.id}>
-                            {g.label} — {g.hint}
-                          </option>
-                        ))}
-                      </Select>
-                    </div>
+                <div className="grid grid-cols-1 gap-4 pt-2 sm:grid-cols-2">
+                  <div>
+                    <FieldLabel htmlFor="interview-spec">Специализация</FieldLabel>
+                    <Select
+                      id="interview-spec"
+                      value={specialization}
+                      onChange={(e) => setSpecialization(e.target.value)}
+                    >
+                      {activeDomain.specializations.map((spec) => (
+                        <option key={spec} value={spec}>
+                          {spec}
+                        </option>
+                      ))}
+                      <option value="__custom__">Указать свою роль...</option>
+                    </Select>
+                    {specialization === "__custom__" && (
+                      <Input
+                        className="mt-2"
+                        placeholder="Например: Staff Security Engineer"
+                        value={customSpecialization}
+                        onChange={(e) => setCustomSpecialization(e.target.value)}
+                      />
+                    )}
                   </div>
 
-                  <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                    <span className="text-[11px] text-[var(--text-tertiary)] mr-1">Ключевые темы:</span>
-                    {activeDomain.coreTopics.map((topic) => (
-                      <Badge key={topic} tone="neutral">
-                        {topic}
-                      </Badge>
-                    ))}
+                  <div>
+                    <FieldLabel htmlFor="interview-grade">Уровень сложности (грейд)</FieldLabel>
+                    <Select
+                      id="interview-grade"
+                      value={grade}
+                      onChange={(e) =>
+                        setGrade(e.target.value as "adaptive" | "junior" | "middle" | "senior" | "expert")
+                      }
+                    >
+                      {INTERVIEW_GRADES.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.label} — {g.hint}
+                        </option>
+                      ))}
+                    </Select>
                   </div>
-                </CardContent>
-              </Card>
-            </>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                  <span className="text-[11px] text-[var(--text-tertiary)] mr-1">Ключевые темы:</span>
+                  {activeDomain.coreTopics.map((topic) => (
+                    <Badge key={topic} tone="neutral">
+                      {topic}
+                    </Badge>
+                  ))}
+                </div>
+              </CardContent>
+            </Card>
           ) : (
-            /* Vacancy-based Interview Mode */
             <Card>
               <CardHeader>
                 <div>
@@ -293,18 +292,18 @@ export function InterviewSetupView() {
                     Вставьте текст описания вакансии — AI выделит требования, стек и соберёт индивидуальное интервью
                   </CardDescription>
                 </div>
-                <Badge tone="accent">Персональный план</Badge>
+                <Badge tone="accent">AI-анализ вакансии</Badge>
               </CardHeader>
               <CardContent className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[11px] text-[var(--text-tertiary)]">Примеры для быстрой проверки:</span>
+                  <span className="text-[11px] text-[var(--text-tertiary)]">Вставить пример:</span>
                   {SAMPLE_VACANCIES.map((sample) => (
                     <button
                       key={sample.label}
                       type="button"
                       onClick={() => {
                         setVacancyText(sample.text);
-                        setVacancyAnalysis(extractPreviewVacancyAnalysis(sample.text));
+                        setVacancyAnalysis(null);
                       }}
                       className="rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1 text-[11px] font-medium text-[var(--text-secondary)] hover:border-[var(--accent)] hover:text-[var(--text-primary)] transition-colors cursor-pointer"
                     >
@@ -322,22 +321,26 @@ export function InterviewSetupView() {
                     className="min-h-[168px] font-sans text-xs"
                     placeholder="Вставьте обязанности, требования, стек и ожидания из вакансии..."
                     value={vacancyText}
-                    onChange={(e) => setVacancyText(e.target.value)}
+                    onChange={(e) => {
+                      setVacancyText(e.target.value);
+                      setVacancyAnalysis(null);
+                    }}
                   />
                 </div>
 
                 <div className="flex items-center justify-between gap-3">
                   <span className="text-[11px] text-[var(--text-tertiary)]">
-                    AI проанализирует стек, грейд и зоны риска перед началом сессии.
+                    Можно предварительно разобрать требования или сразу запустить собеседование.
                   </span>
                   <Button
                     variant="secondary"
                     size="sm"
+                    loading={analyzingVacancy}
                     disabled={vacancyText.trim().length < 20}
                     onClick={handleAnalyzeVacancy}
                   >
                     <FileSearch className="h-3.5 w-3.5" />
-                    Разобрать требования
+                    {analyzingVacancy ? "Анализирую..." : "Разобрать требования"}
                   </Button>
                 </div>
 
@@ -370,7 +373,7 @@ export function InterviewSetupView() {
 
                     <div>
                       <div className="text-[11px] font-medium text-[var(--text-secondary)] mb-1.5">
-                        Сформированная программа интервью:
+                        Индивидуальная программа интервью:
                       </div>
                       <ul className="space-y-1.5">
                         {vacancyAnalysis.questionPlan.map((q, idx) => (
@@ -390,7 +393,6 @@ export function InterviewSetupView() {
             </Card>
           )}
 
-          {/* 2. Five Interview Formats */}
           <Card>
             <CardHeader>
               <div>
@@ -436,7 +438,6 @@ export function InterviewSetupView() {
           </Card>
         </div>
 
-        {/* Sticky Summary Column */}
         <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
           <Card>
             <CardHeader>
@@ -473,7 +474,6 @@ export function InterviewSetupView() {
                 </div>
               </dl>
 
-              {/* Exam Mode */}
               <div
                 className={cn(
                   "rounded-xl border p-3.5 transition-colors",
@@ -493,7 +493,7 @@ export function InterviewSetupView() {
                     <div>
                       <div className="text-xs font-semibold text-[var(--text-primary)]">Режим экзамена</div>
                       <div className="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
-                        Строгий таймер, скрытые подсказки и итоговый вердикт найма только в конце.
+                        Серверный таймер, скрытые подсказки и итоговый вердикт найма только после завершения.
                       </div>
                     </div>
                   </div>
@@ -532,12 +532,17 @@ export function InterviewSetupView() {
               <Button
                 variant="primary"
                 size="lg"
+                loading={starting}
                 className="w-full"
                 disabled={setupMode === "vacancy" && vacancyText.trim().length < 20}
                 onClick={handleStart}
               >
-                {isExam ? "Начать экзамен-интервью" : "Начать собеседование"}
-                <ArrowRight className="h-4 w-4" />
+                {starting
+                  ? "AI готовит собеседование..."
+                  : isExam
+                    ? "Начать экзамен-интервью"
+                    : "Начать собеседование"}
+                {!starting && <ArrowRight className="h-4 w-4" />}
               </Button>
 
               <div className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)]">
@@ -551,8 +556,8 @@ export function InterviewSetupView() {
             <div className="flex items-start gap-2.5">
               <Sparkles className="h-4 w-4 shrink-0 text-[var(--accent)] mt-0.5" />
               <p className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
-                В формате симуляции AI запоминает каждый тезис и задаёт уточняющие вопросы по деталям, метрикам и
-                компромиссам — как на реальном техническом или продуктовом интервью.
+                В формате симуляции AI сохраняет контекст всей беседы и задаёт точные уточняющие вопросы по деталям,
+                метрикам и компромиссам.
               </p>
             </div>
           </Card>

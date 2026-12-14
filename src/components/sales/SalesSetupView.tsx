@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { motion } from "framer-motion";
@@ -13,6 +13,7 @@ import {
   Sparkles,
   Check,
   FilePlus2,
+  AlertCircle,
 } from "lucide-react";
 import {
   METHODOLOGIES,
@@ -33,6 +34,17 @@ import { Badge } from "@/components/ui/Badge";
 import { Input, Textarea, Select, FieldLabel } from "@/components/ui/Input";
 import { cn } from "@/lib/utils/cn";
 
+interface SavedScenarioOption {
+  id: string;
+  track: string;
+  title: string;
+  configJson: {
+    methodology?: string;
+    clientPersona?: string;
+    salesFormat?: string;
+  };
+}
+
 export function SalesSetupView() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -51,32 +63,78 @@ export function SalesSetupView() {
   const [isExam, setIsExam] = useState(initialExam);
   const [examMinutes, setExamMinutes] = useState(12);
 
+  const [savedScenarios, setSavedScenarios] = useState<SavedScenarioOption[]>([]);
+  const [selectedScenarioId, setSelectedScenarioId] = useState<string>("");
   const [useCustomScenario, setUseCustomScenario] = useState(false);
   const [productName, setProductName] = useState("");
   const [targetAudience, setTargetAudience] = useState("");
   const [productValue, setProductValue] = useState("");
+
+  const [starting, setStarting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/scenarios")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !Array.isArray(data?.scenarios)) return;
+        setSavedScenarios(data.scenarios.filter((s: SavedScenarioOption) => s.track === "sales"));
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const activeMethodology = METHODOLOGY_MAP[methodology];
   const activeFormat = SALES_FORMATS.find((f) => f.id === format) ?? SALES_FORMATS[0];
   const activePersona = CLIENT_PERSONAS.find((p) => p.id === persona) ?? CLIENT_PERSONAS[0];
   const resolvedIndustry = industry === "__custom__" ? customIndustry.trim() || "Своя сфера" : industry;
 
-  const handleStart = () => {
-    const params = new URLSearchParams({
-      track: "sales",
-      methodology,
-      format,
-      persona,
-      industry: resolvedIndustry,
-      difficulty,
-      exam: isExam ? "1" : "0",
-      examMin: String(examMinutes),
-    });
-    if (useCustomScenario && productName.trim()) {
-      params.set("product", productName.trim());
-      if (targetAudience.trim()) params.set("audience", targetAudience.trim());
+  const handleStart = async () => {
+    setError(null);
+    setStarting(true);
+
+    const inlineCustom =
+      useCustomScenario && (productName.trim() || targetAudience.trim() || productValue.trim())
+        ? [
+            productName.trim() ? `Продукт/услуга: ${productName.trim()}` : "",
+            targetAudience.trim() ? `Целевая аудитория: ${targetAudience.trim()}` : "",
+            productValue.trim() ? `УТП / средний чек / контекст: ${productValue.trim()}` : "",
+          ]
+            .filter(Boolean)
+            .join("\n")
+        : undefined;
+
+    try {
+      const res = await fetch("/api/training/sessions", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          track: "sales",
+          methodology,
+          format,
+          clientPersona: persona,
+          domain: resolvedIndustry,
+          difficulty,
+          isExam,
+          examMinutes,
+          scenarioId: selectedScenarioId || undefined,
+          customContext: inlineCustom,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Не удалось запустить тренировку.");
+        return;
+      }
+      router.push(`/session/${data.session.id}`);
+    } catch {
+      setError("Сетевая ошибка при создании сессии.");
+    } finally {
+      setStarting(false);
     }
-    router.push(`/session/preview-sales?${params.toString()}`);
   };
 
   return (
@@ -100,10 +158,15 @@ export function SalesSetupView() {
         }
       />
 
+      {error && (
+        <div className="flex items-start gap-2.5 rounded-xl border border-[var(--score-low)] bg-[var(--score-low-soft)] p-4 text-xs text-[var(--score-low)]">
+          <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+          <span>{error}</span>
+        </div>
+      )}
+
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12 items-start">
-        {/* Main Configuration Column */}
         <div className="space-y-6 lg:col-span-8">
-          {/* 1. 12 Methodologies */}
           <Card>
             <CardHeader>
               <div>
@@ -153,14 +216,13 @@ export function SalesSetupView() {
                 })}
               </div>
 
-              {/* Active methodology quick structure strip */}
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/70 p-4">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
                     <div className="text-xs font-semibold text-[var(--text-primary)]">{activeMethodology.name}</div>
                     <p className="mt-0.5 text-xs text-[var(--text-secondary)]">{activeMethodology.shortDescription}</p>
                   </div>
-                  <Link href={`/knowledge?methodology=${activeMethodology.code}`}>
+                  <Link href={`/knowledge/${activeMethodology.slug}`}>
                     <Button variant="ghost" size="sm">
                       <BookOpen className="h-3.5 w-3.5" />
                       Примеры
@@ -183,7 +245,6 @@ export function SalesSetupView() {
             </CardContent>
           </Card>
 
-          {/* 2. Format */}
           <Card>
             <CardHeader>
               <div>
@@ -221,7 +282,6 @@ export function SalesSetupView() {
             </CardContent>
           </Card>
 
-          {/* 3. Client Persona */}
           <Card>
             <CardHeader>
               <div>
@@ -258,23 +318,18 @@ export function SalesSetupView() {
             </CardContent>
           </Card>
 
-          {/* 4. Business Sphere, Difficulty & Custom Scenario */}
           <Card>
             <CardHeader>
               <div>
                 <CardTitle>4. Контекст бизнеса, сложность и свой продукт</CardTitle>
-                <CardDescription>Уточните отрасль или опишите реальный продукт и целевую аудиторию</CardDescription>
+                <CardDescription>Уточните отрасль, выберите сохранённый сценарий или опишите свой продукт</CardDescription>
               </div>
             </CardHeader>
             <CardContent className="space-y-5">
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <div>
                   <FieldLabel htmlFor="sales-industry">Сфера бизнеса</FieldLabel>
-                  <Select
-                    id="sales-industry"
-                    value={industry}
-                    onChange={(e) => setIndustry(e.target.value)}
-                  >
+                  <Select id="sales-industry" value={industry} onChange={(e) => setIndustry(e.target.value)}>
                     {BUSINESS_INDUSTRIES.map((ind) => (
                       <option key={ind} value={ind}>
                         {ind}
@@ -310,14 +365,32 @@ export function SalesSetupView() {
                 </div>
               </div>
 
+              {savedScenarios.length > 0 && (
+                <div>
+                  <FieldLabel htmlFor="sales-saved-sc">Выбрать из «Моих сценариев» (опционально)</FieldLabel>
+                  <Select
+                    id="sales-saved-sc"
+                    value={selectedScenarioId}
+                    onChange={(e) => setSelectedScenarioId(e.target.value)}
+                  >
+                    <option value="">Без сохранённого сценария</option>
+                    {savedScenarios.map((sc) => (
+                      <option key={sc.id} value={sc.id}>
+                        {sc.title}
+                      </option>
+                    ))}
+                  </Select>
+                </div>
+              )}
+
               <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/50 p-4">
                 <label className="flex items-center justify-between gap-3 cursor-pointer">
                   <div>
                     <div className="text-xs font-semibold text-[var(--text-primary)]">
-                      Использовать свой продукт / услугу и целевую аудиторию
+                      Задать свой продукт / услугу и целевую аудиторию
                     </div>
                     <div className="text-[11px] text-[var(--text-secondary)]">
-                      Задайте параметры прямо здесь или выберите сохранённый шаблон в «Моих сценариях»
+                      AI встроит ваш реальный продукт и сегмент ЛПР прямо в диалог
                     </div>
                   </div>
                   <input
@@ -365,7 +438,6 @@ export function SalesSetupView() {
           </Card>
         </div>
 
-        {/* Sticky Summary & Launch Card */}
         <div className="lg:col-span-4 lg:sticky lg:top-20 space-y-4">
           <Card>
             <CardHeader>
@@ -407,7 +479,6 @@ export function SalesSetupView() {
                 </div>
               </dl>
 
-              {/* Exam Mode Toggle */}
               <div
                 className={cn(
                   "rounded-xl border p-3.5 transition-colors",
@@ -418,11 +489,16 @@ export function SalesSetupView() {
               >
                 <label className="flex items-start justify-between gap-3 cursor-pointer">
                   <div className="flex items-start gap-2.5">
-                    <Clock className={cn("h-4 w-4 mt-0.5 shrink-0", isExam ? "text-[var(--score-mid)]" : "text-[var(--text-secondary)]")} />
+                    <Clock
+                      className={cn(
+                        "h-4 w-4 mt-0.5 shrink-0",
+                        isExam ? "text-[var(--score-mid)]" : "text-[var(--text-secondary)]"
+                      )}
+                    />
                     <div>
                       <div className="text-xs font-semibold text-[var(--text-primary)]">Режим экзамена</div>
                       <div className="text-[11px] text-[var(--text-secondary)] leading-snug mt-0.5">
-                        Жёсткий таймер, без подсказок и промежуточных разборов — итог после завершения.
+                        Жёсткий серверный таймер, без подсказок и промежуточных разборов — итог после завершения.
                       </div>
                     </div>
                   </div>
@@ -458,9 +534,13 @@ export function SalesSetupView() {
                 )}
               </div>
 
-              <Button variant="primary" size="lg" className="w-full" onClick={handleStart}>
-                {isExam ? "Начать экзамен" : "Начать тренировку"}
-                <ArrowRight className="h-4 w-4" />
+              <Button variant="primary" size="lg" loading={starting} className="w-full" onClick={handleStart}>
+                {starting
+                  ? "AI генерирует задание..."
+                  : isExam
+                    ? "Начать экзамен"
+                    : "Начать тренировку"}
+                {!starting && <ArrowRight className="h-4 w-4" />}
               </Button>
 
               <div className="flex items-center gap-2 text-[11px] text-[var(--text-tertiary)]">
@@ -480,7 +560,7 @@ export function SalesSetupView() {
               <div className="text-[11px] leading-relaxed text-[var(--text-secondary)]">
                 {isExam
                   ? "В режиме экзамена время контролируется на сервере. При истечении таймера сессия автоматически финализируется."
-                  : "После каждого ответа AI покажет, какие этапы методики вы раскрыли, где потеряли баллы, и сгенерирует эталонную формулировку."}
+                  : "После каждого ответа AI проверит каждый этап методики, выставит балл 0–100 и покажет эталонный вариант."}
               </div>
             </div>
           </Card>
