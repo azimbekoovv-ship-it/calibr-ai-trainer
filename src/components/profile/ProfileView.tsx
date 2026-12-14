@@ -49,6 +49,11 @@ export function ProfileView() {
   const { theme, setTheme } = useTheme();
 
   const [dbConfigured, setDbConfigured] = useState<boolean | null>(null);
+  const [aiStatus, setAiStatus] = useState<{
+    gemini: { configured: boolean; model: string };
+    groq: { configured: boolean; model: string; whisperModel: string };
+    telegramConfigured: boolean;
+  } | null>(null);
   const [user, setUser] = useState<ProfileUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -63,17 +68,26 @@ export function ProfileView() {
 
   useEffect(() => {
     let active = true;
-    fetch("/api/profile")
-      .then((res) => res.json())
-      .then((data) => {
+    Promise.all([
+      fetch("/api/profile").then((res) => res.json()),
+      fetch("/api/ai/status").then((res) => res.json()).catch(() => null),
+    ])
+      .then(([profileData, statusData]) => {
         if (!active) return;
-        setDbConfigured(Boolean(data.dbConfigured));
-        if (data.user) {
-          setUser(data.user);
-          setName(data.user.name || "Гость");
-          setRoleGoal(data.user.roleGoal || "");
-          setAdaptiveEnabled(Boolean(data.user.adaptiveEnabled));
-          setSpeechLang(data.user.speechLang === "en-US" ? "en-US" : "ru-RU");
+        setDbConfigured(Boolean(profileData?.dbConfigured));
+        if (profileData?.user) {
+          setUser(profileData.user);
+          setName(profileData.user.name || "Гость");
+          setRoleGoal(profileData.user.roleGoal || "");
+          setAdaptiveEnabled(Boolean(profileData.user.adaptiveEnabled));
+          setSpeechLang(profileData.user.speechLang === "en-US" ? "en-US" : "ru-RU");
+        }
+        if (statusData?.providers) {
+          setAiStatus({
+            gemini: statusData.providers.gemini,
+            groq: statusData.providers.groq,
+            telegramConfigured: Boolean(statusData.telegramConfigured),
+          });
         }
       })
       .catch(() => {
@@ -421,11 +435,24 @@ export function ProfileView() {
                 {
                   name: "Neon / Local PostgreSQL (Drizzle ORM)",
                   status: dbConfigured ? "Подключено" : "Нет DATABASE_URL",
-                  tone: (dbConfigured ? "high" : "mid") as "high" | "mid",
+                  tone: (dbConfigured ? "high" : "mid") as "high" | "mid" | "neutral",
                 },
                 { name: "Auth (scrypt + HttpOnly JWT)", status: "Активно", tone: "high" as const },
-                { name: "Google Gemini + Groq Fallback", status: "Шаг 6", tone: "neutral" as const },
-                { name: "Telegram Webhook / Polling", status: "Шаг 9", tone: "neutral" as const },
+                {
+                  name: `Google Gemini (${aiStatus?.gemini.model || "gemini-4-hydrogen"})`,
+                  status: aiStatus?.gemini.configured ? "Подключён" : "Нет GEMINI_API_KEY",
+                  tone: (aiStatus?.gemini.configured ? "high" : "mid") as "high" | "mid" | "neutral",
+                },
+                {
+                  name: `Groq Fallback & Whisper (${aiStatus?.groq.model || "llama-3.3-70b"})`,
+                  status: aiStatus?.groq.configured ? "Подключён" : "Нет GROQ_API_KEY",
+                  tone: (aiStatus?.groq.configured ? "high" : "mid") as "high" | "mid" | "neutral",
+                },
+                {
+                  name: "Telegram Bot (Webhook / Polling)",
+                  status: aiStatus?.telegramConfigured ? "Токен задан" : "Нет TELEGRAM_BOT_TOKEN",
+                  tone: (aiStatus?.telegramConfigured ? "high" : "neutral") as "high" | "mid" | "neutral",
+                },
               ].map((mod) => (
                 <div
                   key={mod.name}

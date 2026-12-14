@@ -13,6 +13,7 @@
     "db:studio": "dotenv -e .env.local -- drizzle-kit studio"
   },
   "dependencies": {
+    "@google/genai": "^3.9.0",
     "@neondatabase/serverless": "^1.2.2",
     "@vercel/config": "^0.0.29",
     "clsx": "^2.1.1",

@@ -46,10 +46,10 @@
 - [x] **5.4** Реализовать CRUD API пользовательских сценариев (`/api/scenarios`, `/api/scenarios/[id]`) и подключить раздел `/scenarios` к реальной PostgreSQL БД.
 
 ### Шаг 6. Серверный AI-движок (Gemini + Groq с fallback), скоринг 0–100 и голосовое распознавание
-- [ ] **6.1** Установить `@google/genai` (>= 3.8.0) и реализовать отказоустойчивый мульти-LLM маршрутизатор (`src/lib/ai/router.ts`, `gemini.ts`, `groq.ts`): Interactions API (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`) + автоматический fallback на Groq (`llama-3.3-70b-versatile`) со строгим парсингом JSON через `zod`.
-- [ ] **6.2** Разработать библиотеку Zod-схем и промптов (`src/lib/ai/schemas.ts`, `src/lib/ai/prompts/`): генерация заданий, многоходовый контекстный диалог с уточняющими вопросами, скоринг 0–100 по 4 критериям, проверка соблюдения этапов 12 методик, анализ сильных/слабых сторон и улучшенный вариант ответа.
-- [ ] **6.3** Реализовать распознавание речи: серверный Route Handler `POST /api/speech/transcribe` (Groq Whisper `whisper-large-v3-turbo` с fallback на Gemini Audio) и клиентский компонент `VoiceInput` (живой Web Speech API RU/EN с автоматическим fallback на запись `MediaRecorder` → сервер).
-- [ ] **6.4** Создать `GET /api/health` и `GET /api/ai/status` (проверка БД и доступных AI-провайдеров без раскрытия ключей) и вывести живой статус системы в `/profile`.
+- [x] **6.1** Установить `@google/genai` (>= 3.8.0) и реализовать отказоустойчивый мульти-LLM маршрутизатор (`src/lib/ai/router.ts`, `gemini.ts`, `groq.ts`): Interactions API (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`) + автоматический fallback на Groq (`llama-3.3-70b-versatile`) со строгим парсингом JSON через `zod`.
+- [x] **6.2** Разработать библиотеку Zod-схем и промптов (`src/lib/ai/schemas.ts`, `src/lib/ai/prompts/`): генерация заданий, многоходовый контекстный диалог с уточняющими вопросами, скоринг 0–100 по 4 критериям, проверка соблюдения этапов 12 методик, анализ сильных/слабых сторон и улучшенный вариант ответа.
+- [x] **6.3** Реализовать распознавание речи: серверный Route Handler `POST /api/speech/transcribe` (Groq Whisper `whisper-large-v3-turbo` с fallback на Gemini Audio) и клиентский компонент `VoiceInput` (живой Web Speech API RU/EN с автоматическим fallback на запись `MediaRecorder` → сервер).
+- [x] **6.4** Создать `GET /api/health` и `GET /api/ai/status` (проверка БД и доступных AI-провайдеров без раскрытия ключей) и вывести живой статус системы в `/profile`.
 
 ### Шаг 7. Живой движок тренировок: продажи (12 методик), собеседования (5 форматов + вакансия) и экзамен
 - [ ] **7.1** Реализовать серверный `training-service.ts` и API жизненного цикла сессии: `POST /api/training/sessions`, `GET /api/training/sessions/[id]`, `POST /api/training/sessions/[id]/respond`, `POST /api/training/sessions/[id]/hint`, `POST /api/training/sessions/[id]/finish`.

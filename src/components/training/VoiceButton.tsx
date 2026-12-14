@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { Mic, Square } from "lucide-react";
+import { Mic, Square, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils/cn";
 
@@ -40,17 +40,80 @@ export function VoiceButton({
   disabled?: boolean;
 }) {
   const [recording, setRecording] = useState(false);
+  const [transcribing, setTranscribing] = useState(false);
   const [lang, setLang] = useState<"ru-RU" | "en-US">("ru-RU");
   const [statusMessage, setStatusMessage] = useState<string | null>(null);
+
   const recognitionRef = useRef<SpeechRecognitionLike | null>(null);
+  const mediaRecorderRef = useRef<MediaRecorder | null>(null);
+  const mediaChunksRef = useRef<Blob[]>([]);
+
+  const startServerRecorder = async () => {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = MediaRecorder.isTypeSupported("audio/webm;codecs=opus")
+        ? "audio/webm;codecs=opus"
+        : "audio/webm";
+      const recorder = new MediaRecorder(stream, { mimeType });
+      mediaChunksRef.current = [];
+
+      recorder.ondataavailable = (e) => {
+        if (e.data.size > 0) mediaChunksRef.current.push(e.data);
+      };
+
+      recorder.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(mediaChunksRef.current, { type: mimeType });
+        if (blob.size === 0) return;
+
+        setTranscribing(true);
+        setStatusMessage("Распознаю речь на сервере...");
+        try {
+          const form = new FormData();
+          form.append("file", blob, "voice.webm");
+          form.append("lang", lang);
+
+          const res = await fetch("/api/speech/transcribe", { method: "POST", body: form });
+          const data = await res.json();
+          if (!res.ok) {
+            setStatusMessage(data.error || "Ошибка распознавания речи.");
+            return;
+          }
+          if (data.text) {
+            onTranscript(data.text);
+            setStatusMessage(null);
+          }
+        } catch {
+          setStatusMessage("Сетевая ошибка при распознавании аудио.");
+        } finally {
+          setTranscribing(false);
+        }
+      };
+
+      mediaRecorderRef.current = recorder;
+      recorder.start();
+      setRecording(true);
+      setStatusMessage("Идёт запись аудио...");
+    } catch {
+      setStatusMessage("Нет доступа к микрофону. Разрешите доступ в настройках браузера.");
+    }
+  };
 
   const toggleRecording = () => {
     if (recording) {
-      recognitionRef.current?.stop();
+      if (recognitionRef.current) {
+        recognitionRef.current.stop();
+        recognitionRef.current = null;
+      }
+      if (mediaRecorderRef.current && mediaRecorderRef.current.state !== "inactive") {
+        mediaRecorderRef.current.stop();
+        mediaRecorderRef.current = null;
+      }
       setRecording(false);
       return;
     }
 
+    setStatusMessage(null);
     const win = window as unknown as {
       SpeechRecognition?: SpeechRecognitionCtor;
       webkitSpeechRecognition?: SpeechRecognitionCtor;
@@ -58,11 +121,10 @@ export function VoiceButton({
     const Ctor = win.SpeechRecognition || win.webkitSpeechRecognition;
 
     if (!Ctor) {
-      setStatusMessage("Браузер не поддерживает Web Speech API — серверное распознавание подключится на Шаге 6.");
+      void startServerRecorder();
       return;
     }
 
-    setStatusMessage(null);
     const recognition = new Ctor();
     recognition.lang = lang;
     recognition.continuous = true;
@@ -81,8 +143,10 @@ export function VoiceButton({
     };
 
     recognition.onerror = () => {
+      recognitionRef.current = null;
       setRecording(false);
-      setStatusMessage("Не удалось получить доступ к микрофону. Проверьте разрешения браузера.");
+      // Automatically fall back to MediaRecorder + server Whisper/Gemini STT
+      void startServerRecorder();
     };
 
     recognition.onend = () => {
@@ -100,12 +164,18 @@ export function VoiceButton({
         type="button"
         variant={recording ? "danger" : "secondary"}
         size="sm"
-        disabled={disabled}
+        disabled={disabled || transcribing}
         onClick={toggleRecording}
         className={cn(recording && "animate-pulse")}
       >
-        {recording ? <Square className="h-3.5 w-3.5 fill-current" /> : <Mic className="h-3.5 w-3.5" />}
-        {recording ? "Остановить запись" : "Голосовой ответ"}
+        {transcribing ? (
+          <Loader2 className="h-3.5 w-3.5 animate-spin" />
+        ) : recording ? (
+          <Square className="h-3.5 w-3.5 fill-current" />
+        ) : (
+          <Mic className="h-3.5 w-3.5" />
+        )}
+        {transcribing ? "Распознаю..." : recording ? "Остановить запись" : "Голосовой ответ"}
       </Button>
 
       <button
