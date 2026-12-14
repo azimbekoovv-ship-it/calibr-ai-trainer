@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import {
@@ -110,6 +110,32 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { resolvedTheme, toggleTheme } = useTheme();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [userSummary, setUserSummary] = useState<{
+    name: string;
+    isGuest: boolean;
+    adaptiveLevel: string;
+  }>({ name: "Гость", isGuest: true, adaptiveLevel: "Middle" });
+
+  useEffect(() => {
+    let active = true;
+    fetch("/api/auth/me")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (!active || !data?.user) return;
+        const levelRaw = data.user.adaptiveSalesLevel || "middle";
+        setUserSummary({
+          name: data.user.name || "Гость",
+          isGuest: Boolean(data.user.isGuest),
+          adaptiveLevel: levelRaw.charAt(0).toUpperCase() + levelRaw.slice(1),
+        });
+      })
+      .catch(() => {
+        // Ignore offline/bootstrap fetch failure
+      });
+    return () => {
+      active = false;
+    };
+  }, [pathname]);
 
   const isStandalone = pathname === "/auth";
   if (isStandalone) {
@@ -199,15 +225,21 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               <SlidersHorizontal className="h-3.5 w-3.5 text-[var(--accent)]" />
               Адаптивный уровень
             </span>
-            <span className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">Middle</span>
+            <span className="font-mono text-[11px] font-semibold text-[var(--text-primary)]">
+              {userSummary.adaptiveLevel}
+            </span>
           </div>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
             <div className="h-full w-[72%] rounded-full bg-[var(--accent)]" />
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
-            <span>Средний балл: 78/100</span>
-            <Link href="/auth" onClick={onNavigate} className="text-[var(--accent)] hover:underline font-medium">
-              Войти
+            <span>{userSummary.isGuest ? "Гостевой режим" : userSummary.name}</span>
+            <Link
+              href={userSummary.isGuest ? "/auth" : "/profile"}
+              onClick={onNavigate}
+              className="text-[var(--accent)] hover:underline font-medium"
+            >
+              {userSummary.isGuest ? "Войти" : "Профиль"}
             </Link>
           </div>
         </div>
@@ -272,10 +304,10 @@ export function AppShell({ children }: { children: React.ReactNode }) {
               href="/profile"
               className="inline-flex items-center gap-2 rounded-lg border border-[var(--border-hairline)] bg-[var(--bg-subtle)] px-2.5 py-1.5 text-xs font-medium text-[var(--text-primary)] hover:border-[var(--border-strong)] transition-colors"
             >
-              <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[var(--accent-soft)] font-mono text-[10px] font-semibold text-[var(--accent)]">
-                Г
+              <span className="flex h-5 w-5 items-center justify-center rounded-md bg-[var(--accent-soft)] font-mono text-[10px] font-semibold text-[var(--accent)] uppercase">
+                {userSummary.name.slice(0, 1)}
               </span>
-              <span className="hidden md:inline">Гость</span>
+              <span className="hidden md:inline max-w-[110px] truncate">{userSummary.name}</span>
             </Link>
           </div>
         </header>

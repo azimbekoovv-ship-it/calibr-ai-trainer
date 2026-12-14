@@ -40,10 +40,10 @@
 ## Фаза 2. Облачная БД, AI-движок, живая бизнес-логика, Telegram-бот и деплой (Шаги 5–10)
 
 ### Шаг 5. Облачная база данных (Neon Postgres + Drizzle ORM), аутентификация и реальные сценарии
-- [ ] **5.1** Установить `drizzle-orm`, `@neondatabase/serverless`, `pg`, `drizzle-kit`, `dotenv-cli` и реализовать полную схему БД в `src/db/schema.ts` (`users`, `custom_scenarios`, `resume_gap_links`, `training_sessions`, `session_messages`, `evaluations`, `mistake_items`, `learning_plans`, `telegram_sessions`).
-- [ ] **5.2** Реализовать ленивое подключение к БД (`src/db/index.ts`, авто-выбор Neon HTTP / локальный PostgreSQL, безопасное при `next build`), настроить `drizzle.config.ts` и npm-скрипты `db:push` / `db:generate`.
-- [ ] **5.3** Реализовать серверную аутентификацию (`src/lib/auth/`: `crypto.scrypt` + подписанные `HttpOnly` JWT через `jose`, автоматический гостевой профиль в БД с бесшовной привязкой email/пароля) и маршруты `/api/auth/{register,login,logout,me}`, `/api/profile`, подключив `/auth` и `/profile`.
-- [ ] **5.4** Реализовать CRUD API пользовательских сценариев (`/api/scenarios`, `/api/scenarios/[id]`) и подключить раздел `/scenarios` к реальной PostgreSQL БД.
+- [x] **5.1** Установить `drizzle-orm`, `@neondatabase/serverless`, `pg`, `drizzle-kit`, `dotenv-cli` и реализовать полную схему БД в `src/db/schema.ts` (`users`, `custom_scenarios`, `resume_gap_links`, `training_sessions`, `session_messages`, `evaluations`, `mistake_items`, `learning_plans`, `telegram_sessions`).
+- [x] **5.2** Реализовать ленивое подключение к БД (`src/db/index.ts`, авто-выбор Neon HTTP / локальный PostgreSQL, безопасное при `next build`), настроить `drizzle.config.ts` и npm-скрипты `db:push` / `db:generate`.
+- [x] **5.3** Реализовать серверную аутентификацию (`src/lib/auth/`: `crypto.scrypt` + подписанные `HttpOnly` JWT через `jose`, автоматический гостевой профиль в БД с бесшовной привязкой email/пароля) и маршруты `/api/auth/{register,login,logout,me}`, `/api/profile`, подключив `/auth` и `/profile`.
+- [x] **5.4** Реализовать CRUD API пользовательских сценариев (`/api/scenarios`, `/api/scenarios/[id]`) и подключить раздел `/scenarios` к реальной PostgreSQL БД.
 
 ### Шаг 6. Серверный AI-движок (Gemini + Groq с fallback), скоринг 0–100 и голосовое распознавание
 - [ ] **6.1** Установить `@google/genai` (>= 3.8.0) и реализовать отказоустойчивый мульти-LLM маршрутизатор (`src/lib/ai/router.ts`, `gemini.ts`, `groq.ts`): Interactions API (`gemini-4-hydrogen` / `gemini-3.5-flash-lite`) + автоматический fallback на Groq (`llama-3.3-70b-versatile`) со строгим парсингом JSON через `zod`.

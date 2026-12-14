@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { ArrowRight, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { ArrowRight, ShieldCheck, CheckCircle2, AlertCircle } from "lucide-react";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input, FieldLabel } from "@/components/ui/Input";
@@ -16,11 +16,45 @@ export function AuthView() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [notice, setNotice] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [success, setSuccess] = useState<string | null>(null);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setNotice("Форма готова — реальная регистрация и вход с PostgreSQL + HttpOnly JWT подключаются на Шаге 5.");
+    setError(null);
+    setSuccess(null);
+    setLoading(true);
+
+    try {
+      const endpoint = mode === "register" ? "/api/auth/register" : "/api/auth/login";
+      const payload = mode === "register" ? { name, email, password } : { email, password };
+      const res = await fetch(endpoint, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        setError(data.error || "Не удалось выполнить операцию.");
+        return;
+      }
+
+      setSuccess(
+        mode === "register"
+          ? data.upgradedGuest
+            ? "Аккаунт создан, ваш гостевой прогресс успешно перенесён."
+            : "Аккаунт создан. Перенаправляем в личный кабинет..."
+          : "Вход выполнен. Перенаправляем в личный кабинет..."
+      );
+      router.push("/profile");
+      router.refresh();
+    } catch {
+      setError("Сетевая ошибка. Проверьте, что сервер запущен.");
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
@@ -77,7 +111,8 @@ export function AuthView() {
             value={mode}
             onChange={(next) => {
               setMode(next);
-              setNotice(null);
+              setError(null);
+              setSuccess(null);
             }}
             options={[
               { value: "register", label: "Регистрация" },
@@ -127,13 +162,21 @@ export function AuthView() {
               />
             </div>
 
-            {notice && (
-              <div className="rounded-lg border border-[var(--accent-border)] bg-[var(--accent-soft)] p-3 text-xs text-[var(--text-primary)]">
-                {notice}
+            {error && (
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--score-low)] bg-[var(--score-low-soft)] p-3 text-xs text-[var(--score-low)]">
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{error}</span>
               </div>
             )}
 
-            <Button type="submit" variant="primary" size="lg" className="w-full">
+            {success && (
+              <div className="flex items-start gap-2 rounded-lg border border-[var(--score-high)] bg-[var(--score-high-soft)] p-3 text-xs text-[var(--score-high)]">
+                <CheckCircle2 className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{success}</span>
+              </div>
+            )}
+
+            <Button type="submit" variant="primary" size="lg" loading={loading} className="w-full">
               {mode === "register" ? "Создать аккаунт и сохранить прогресс" : "Войти"}
               <ArrowRight className="h-4 w-4" />
             </Button>

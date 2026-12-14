@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { motion } from "framer-motion";
-import { Plus, Play, Pencil, Trash2, Copy, TrendingUp, Briefcase, FilePlus2 } from "lucide-react";
+import { Plus, Play, Pencil, Trash2, Copy, TrendingUp, Briefcase, FilePlus2, Database } from "lucide-react";
 import {
   METHODOLOGIES,
   CLIENT_PERSONAS,
@@ -22,67 +22,34 @@ import { Modal } from "@/components/ui/Modal";
 import { Input, Textarea, Select, FieldLabel } from "@/components/ui/Input";
 import { EmptyState } from "@/components/ui/EmptyState";
 
-export interface ScenarioItem {
+export interface ScenarioRecord {
   id: string;
   track: "sales" | "interview";
   title: string;
   description: string;
-  // Sales fields
-  product?: string;
-  targetAudience?: string;
-  painPoints?: string;
-  methodology?: MethodologyCode;
-  persona?: ClientPersona;
-  salesFormat?: SalesFormat;
-  // Interview fields
-  role?: string;
-  stack?: string;
-  interviewFormat?: InterviewFormat;
+  configJson: {
+    methodology?: MethodologyCode;
+    industry?: string;
+    product?: string;
+    targetAudience?: string;
+    painPoints?: string;
+    clientPersona?: ClientPersona;
+    salesFormat?: SalesFormat;
+    role?: string;
+    stack?: string;
+    interviewFormat?: InterviewFormat;
+  };
   createdAt: string;
 }
 
-const INITIAL_SCENARIOS: ScenarioItem[] = [
-  {
-    id: "sc-1",
-    track: "sales",
-    title: "B2B-внедрение сквозной аналитики для e-commerce",
-    description: "Переговоры с коммерческим директором интернет-магазина с оборотом 80 млн ₽/мес.",
-    product: "Платформа сквозной аналитики и атрибуции RevenuePulse",
-    targetAudience: "Коммерческие директора и CMO e-commerce (от 30 млн ₽/мес)",
-    painPoints: "До 28% рекламного бюджета сливается на нерентабельные каналы, отчёты сводятся вручную в Excel 2 дня.",
-    methodology: "PAS",
-    persona: "skeptical",
-    salesFormat: "client_sim",
-    createdAt: "12 дек",
-  },
-  {
-    id: "sc-2",
-    track: "sales",
-    title: "Продающий оффер для корпоративного EdTech",
-    description: "Холодное КП и отработка сомнений HRD по бюджету на обучение тимлидов.",
-    product: "8-недельная программа развития Engineering Managers",
-    targetAudience: "HRD и CTO IT-компаний от 100 сотрудников",
-    painPoints: "Выгорание новых тимлидов, текучесть senior-разработчиков из-за слабого менеджмента.",
-    methodology: "PASTOR",
-    persona: "hesitant",
-    salesFormat: "copywriting",
-    createdAt: "10 дек",
-  },
-  {
-    id: "sc-3",
-    track: "interview",
-    title: "Техническое интервью · Staff Frontend в финтех",
-    description: "Глубокая проверка производительности, кэширования Next.js и поиска race conditions.",
-    role: "Senior / Staff Frontend Engineer",
-    stack: "React 19, Next.js App Router, TypeScript, Core Web Vitals, Security",
-    interviewFormat: "interview_sim",
-    createdAt: "09 дек",
-  },
-];
-
 export function ScenariosView() {
   const router = useRouter();
-  const [scenarios, setScenarios] = useState<ScenarioItem[]>(INITIAL_SCENARIOS);
+  const [scenarios, setScenarios] = useState<ScenarioRecord[]>([]);
+  const [dbConfigured, setDbConfigured] = useState<boolean | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
   const [filter, setFilter] = useState<"all" | "sales" | "interview">("all");
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -101,6 +68,28 @@ export function ScenariosView() {
   const [stack, setStack] = useState("");
   const [interviewFormat, setInterviewFormat] = useState<InterviewFormat>("interview_sim");
 
+  useEffect(() => {
+    let active = true;
+    fetch("/api/scenarios")
+      .then((res) => res.json())
+      .then((data) => {
+        if (!active) return;
+        setDbConfigured(Boolean(data.dbConfigured));
+        if (Array.isArray(data.scenarios)) {
+          setScenarios(data.scenarios);
+        }
+      })
+      .catch(() => {
+        if (active) setError("Не удалось загрузить список сценариев.");
+      })
+      .finally(() => {
+        if (active) setLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
+
   const openCreate = () => {
     setEditingId(null);
     setTrack("sales");
@@ -118,82 +107,124 @@ export function ScenariosView() {
     setModalOpen(true);
   };
 
-  const openEdit = (item: ScenarioItem) => {
+  const openEdit = (item: ScenarioRecord) => {
     setEditingId(item.id);
     setTrack(item.track);
     setTitle(item.title);
     setDescription(item.description);
-    setProduct(item.product ?? "");
-    setTargetAudience(item.targetAudience ?? "");
-    setPainPoints(item.painPoints ?? "");
-    setMethodology(item.methodology ?? "PAS");
-    setPersona(item.persona ?? "skeptical");
-    setSalesFormat(item.salesFormat ?? "client_sim");
-    setRole(item.role ?? "");
-    setStack(item.stack ?? "");
-    setInterviewFormat(item.interviewFormat ?? "interview_sim");
+    setProduct(item.configJson.product ?? "");
+    setTargetAudience(item.configJson.targetAudience ?? "");
+    setPainPoints(item.configJson.painPoints ?? "");
+    setMethodology((item.configJson.methodology as MethodologyCode) ?? "PAS");
+    setPersona((item.configJson.clientPersona as ClientPersona) ?? "skeptical");
+    setSalesFormat((item.configJson.salesFormat as SalesFormat) ?? "client_sim");
+    setRole(item.configJson.role ?? "");
+    setStack(item.configJson.stack ?? "");
+    setInterviewFormat((item.configJson.interviewFormat as InterviewFormat) ?? "interview_sim");
     setModalOpen(true);
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
     if (!title.trim()) return;
-    const payload: ScenarioItem = {
-      id: editingId ?? `sc-${Date.now()}`,
+    setSaving(true);
+    setError(null);
+
+    const payload = {
       track,
       title: title.trim(),
-      description: description.trim() || "Пользовательский сценарий тренировки",
-      ...(track === "sales"
-        ? {
-            product: product.trim(),
-            targetAudience: targetAudience.trim(),
-            painPoints: painPoints.trim(),
-            methodology,
-            persona,
-            salesFormat,
-          }
-        : {
-            role: role.trim(),
-            stack: stack.trim(),
-            interviewFormat,
-          }),
-      createdAt: "Сегодня",
+      description: description.trim(),
+      configJson:
+        track === "sales"
+          ? {
+              product: product.trim(),
+              targetAudience: targetAudience.trim(),
+              painPoints: painPoints.trim(),
+              methodology,
+              clientPersona: persona,
+              salesFormat,
+            }
+          : {
+              role: role.trim(),
+              stack: stack.trim(),
+              interviewFormat,
+            },
     };
 
-    if (editingId) {
-      setScenarios((prev) => prev.map((s) => (s.id === editingId ? payload : s)));
-    } else {
-      setScenarios((prev) => [payload, ...prev]);
+    try {
+      const url = editingId ? `/api/scenarios/${editingId}` : "/api/scenarios";
+      const res = await fetch(url, {
+        method: editingId ? "PATCH" : "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Не удалось сохранить сценарий.");
+        return;
+      }
+
+      if (editingId) {
+        setScenarios((prev) => prev.map((s) => (s.id === editingId ? data.scenario : s)));
+      } else {
+        setScenarios((prev) => [data.scenario, ...prev]);
+      }
+      setModalOpen(false);
+    } catch {
+      setError("Сетевая ошибка при сохранении сценария.");
+    } finally {
+      setSaving(false);
     }
-    setModalOpen(false);
   };
 
-  const handleDuplicate = (item: ScenarioItem) => {
-    setScenarios((prev) => [
-      { ...item, id: `sc-${Date.now()}`, title: `${item.title} (копия)`, createdAt: "Сегодня" },
-      ...prev,
-    ]);
+  const handleDuplicate = async (item: ScenarioRecord) => {
+    setError(null);
+    const res = await fetch("/api/scenarios", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        track: item.track,
+        title: `${item.title} (копия)`,
+        description: item.description,
+        configJson: item.configJson,
+      }),
+    });
+    const data = await res.json();
+    if (res.ok && data.scenario) {
+      setScenarios((prev) => [data.scenario, ...prev]);
+    } else {
+      setError(data.error || "Не удалось дублировать сценарий.");
+    }
   };
 
-  const handleDelete = (id: string) => {
-    setScenarios((prev) => prev.filter((s) => s.id !== id));
+  const handleDelete = async (id: string) => {
+    setError(null);
+    const res = await fetch(`/api/scenarios/${id}`, { method: "DELETE" });
+    if (res.ok) {
+      setScenarios((prev) => prev.filter((s) => s.id !== id));
+    } else {
+      const data = await res.json();
+      setError(data.error || "Не удалось удалить сценарий.");
+    }
   };
 
-  const handleLaunch = (item: ScenarioItem) => {
+  const handleLaunch = (item: ScenarioRecord) => {
     if (item.track === "sales") {
       const params = new URLSearchParams({
         track: "sales",
-        methodology: item.methodology ?? "PAS",
-        format: item.salesFormat ?? "client_sim",
-        persona: item.persona ?? "skeptical",
-        industry: item.targetAudience || "Свой сценарий",
-        product: item.product || item.title,
+        scenarioId: item.id,
+        methodology: item.configJson.methodology ?? "PAS",
+        format: item.configJson.salesFormat ?? "client_sim",
+        persona: item.configJson.clientPersona ?? "skeptical",
+        industry: item.configJson.targetAudience || "Свой сценарий",
+        product: item.configJson.product || item.title,
       });
       router.push(`/session/${item.id}?${params.toString()}`);
     } else {
       const params = new URLSearchParams({
         track: "interview",
-        format: item.interviewFormat ?? "interview_sim",
-        specialization: item.role || item.title,
+        scenarioId: item.id,
+        format: item.configJson.interviewFormat ?? "interview_sim",
+        specialization: item.configJson.role || item.title,
       });
       router.push(`/session/${item.id}?${params.toString()}`);
     }
@@ -211,14 +242,33 @@ export function ScenariosView() {
       <PageHeader
         eyebrow="Конструктор тренировок"
         title="Мои сценарии"
-        description="Описывайте собственные продукты, услуги, целевую аудиторию или контекст реальных собеседований и запускайте по ним AI-тренировки в один клик."
+        description="Описывайте собственные продукты, услуги, целевую аудиторию или контекст реальных собеседований. Все сценарии сохраняются в PostgreSQL и запускаются в один клик."
         actions={
-          <Button variant="primary" size="md" onClick={openCreate}>
+          <Button variant="primary" size="md" onClick={openCreate} disabled={dbConfigured === false}>
             <Plus className="h-4 w-4" />
             Создать сценарий
           </Button>
         }
       />
+
+      {dbConfigured === false && (
+        <div className="flex items-start gap-3 rounded-xl border border-[var(--score-mid)] bg-[var(--score-mid-soft)] p-4 text-xs text-[var(--text-primary)]">
+          <Database className="h-4 w-4 shrink-0 text-[var(--score-mid)] mt-0.5" />
+          <div>
+            <div className="font-semibold">Подключите PostgreSQL для хранения собственных сценариев</div>
+            <p className="mt-0.5 text-[var(--text-secondary)]">
+              Задайте <code className="font-mono">DATABASE_URL</code> в <code className="font-mono">.env.local</code>{" "}
+              и выполните <code className="font-mono">npm run db:push</code>.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {error && (
+        <div className="rounded-xl border border-[var(--score-low)] bg-[var(--score-low-soft)] p-3.5 text-xs text-[var(--score-low)]">
+          {error}
+        </div>
+      )}
 
       <div className="flex items-center justify-between gap-3">
         <Tabs
@@ -227,18 +277,27 @@ export function ScenariosView() {
           options={[
             { value: "all", label: "Все", count: scenarios.length },
             { value: "sales", label: "Продажи", count: scenarios.filter((s) => s.track === "sales").length },
-            { value: "interview", label: "Собеседования", count: scenarios.filter((s) => s.track === "interview").length },
+            {
+              value: "interview",
+              label: "Собеседования",
+              count: scenarios.filter((s) => s.track === "interview").length,
+            },
           ]}
         />
       </div>
 
-      {visible.length === 0 ? (
+      {loading ? (
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+          <div className="h-44 animate-pulse rounded-xl bg-[var(--bg-subtle)]" />
+          <div className="h-44 animate-pulse rounded-xl bg-[var(--bg-subtle)]" />
+        </div>
+      ) : visible.length === 0 ? (
         <EmptyState
           icon={FilePlus2}
-          title="Нет сценариев в этом разделе"
-          description="Создайте свой первый сценарий с описанием продукта, целевой аудитории или роли на собеседовании."
+          title="У вас пока нет сохранённых сценариев"
+          description="Создайте свой первый сценарий с описанием продукта, услуги, целевой аудитории или роли на собеседовании."
           action={
-            <Button variant="primary" size="sm" onClick={openCreate}>
+            <Button variant="primary" size="sm" onClick={openCreate} disabled={dbConfigured === false}>
               <Plus className="h-3.5 w-3.5" />
               Создать сценарий
             </Button>
@@ -260,61 +319,61 @@ export function ScenariosView() {
                         )}
                         {item.track === "sales" ? "Продажи и маркетинг" : "Собеседование"}
                       </Badge>
-                      {item.methodology && (
+                      {item.configJson.methodology && (
                         <Badge tone="outline" mono>
-                          {item.methodology}
+                          {item.configJson.methodology}
                         </Badge>
                       )}
-                      {item.persona && (
+                      {item.configJson.clientPersona && (
                         <Badge tone="neutral">
-                          {CLIENT_PERSONAS.find((p) => p.id === item.persona)?.label}
+                          {CLIENT_PERSONAS.find((p) => p.id === item.configJson.clientPersona)?.label}
                         </Badge>
                       )}
-                      {item.interviewFormat && (
+                      {item.configJson.interviewFormat && (
                         <Badge tone="outline">
-                          {INTERVIEW_FORMATS.find((f) => f.id === item.interviewFormat)?.label}
+                          {INTERVIEW_FORMATS.find((f) => f.id === item.configJson.interviewFormat)?.label}
                         </Badge>
                       )}
                     </div>
                     <CardTitle>{item.title}</CardTitle>
-                    <CardDescription>{item.description}</CardDescription>
+                    {item.description && <CardDescription>{item.description}</CardDescription>}
                   </div>
                 </CardHeader>
 
                 <CardContent className="space-y-2 text-xs">
                   {item.track === "sales" ? (
                     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 p-3 space-y-1.5">
-                      {item.product && (
+                      {item.configJson.product && (
                         <div>
                           <span className="text-[var(--text-tertiary)]">Продукт: </span>
-                          <span className="text-[var(--text-primary)] font-medium">{item.product}</span>
+                          <span className="text-[var(--text-primary)] font-medium">{item.configJson.product}</span>
                         </div>
                       )}
-                      {item.targetAudience && (
+                      {item.configJson.targetAudience && (
                         <div>
                           <span className="text-[var(--text-tertiary)]">ЦА: </span>
-                          <span className="text-[var(--text-primary)]">{item.targetAudience}</span>
+                          <span className="text-[var(--text-primary)]">{item.configJson.targetAudience}</span>
                         </div>
                       )}
-                      {item.painPoints && (
+                      {item.configJson.painPoints && (
                         <div>
                           <span className="text-[var(--text-tertiary)]">Боли / УТП: </span>
-                          <span className="text-[var(--text-secondary)]">{item.painPoints}</span>
+                          <span className="text-[var(--text-secondary)]">{item.configJson.painPoints}</span>
                         </div>
                       )}
                     </div>
                   ) : (
                     <div className="rounded-xl border border-[var(--border-hairline)] bg-[var(--bg-subtle)]/60 p-3 space-y-1.5">
-                      {item.role && (
+                      {item.configJson.role && (
                         <div>
                           <span className="text-[var(--text-tertiary)]">Роль: </span>
-                          <span className="text-[var(--text-primary)] font-medium">{item.role}</span>
+                          <span className="text-[var(--text-primary)] font-medium">{item.configJson.role}</span>
                         </div>
                       )}
-                      {item.stack && (
+                      {item.configJson.stack && (
                         <div>
                           <span className="text-[var(--text-tertiary)]">Стек / фокус: </span>
-                          <span className="text-[var(--text-secondary)]">{item.stack}</span>
+                          <span className="text-[var(--text-secondary)]">{item.configJson.stack}</span>
                         </div>
                       )}
                     </div>
@@ -345,12 +404,11 @@ export function ScenariosView() {
         </div>
       )}
 
-      {/* Scenario Builder Modal */}
       <Modal
         open={modalOpen}
         onClose={() => setModalOpen(false)}
         title={editingId ? "Редактировать сценарий" : "Новый тренировочный сценарий"}
-        description="Сценарий сохраняется в вашей библиотеке и доступен для быстрого запуска."
+        description="Сценарий сохраняется в вашей базе данных PostgreSQL и доступен для быстрого запуска."
         className="max-w-xl"
       >
         <div className="space-y-4">
@@ -511,7 +569,7 @@ export function ScenariosView() {
             <Button variant="secondary" size="sm" onClick={() => setModalOpen(false)}>
               Отмена
             </Button>
-            <Button variant="primary" size="sm" disabled={!title.trim()} onClick={handleSave}>
+            <Button variant="primary" size="sm" loading={saving} disabled={!title.trim()} onClick={handleSave}>
               {editingId ? "Сохранить изменения" : "Создать сценарий"}
             </Button>
           </div>
