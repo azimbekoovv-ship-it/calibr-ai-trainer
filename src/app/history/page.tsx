@@ -1,13 +1,5 @@
-import { SectionShell } from "@/components/layout/SectionShell";
+import { HistoryListView } from "@/components/history/HistoryListView";
 
 export default function HistoryPage() {
-  return (
-    <SectionShell
-      eyebrow="Архив"
-      title="История тренировок"
-      description="Все завершённые сессии с фильтрами по направлению, методике, формату, режиму экзамена и детальным разбором каждого ответа."
-      stepLabel="Шаг 4 (История, профиль, Resume Gap, интеграции)"
-      highlights={["Фильтры и поиск", "Полный транскрипт", "Экспорт отчёта"]}
-    />
-  );
+  return <HistoryListView />;
 }
