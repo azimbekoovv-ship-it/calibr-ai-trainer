@@ -3,6 +3,7 @@ import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { getDb, isDatabaseConfigured, schema } from "@/db";
 import { generateTelegramLinkCode, getOrCreateCurrentUser, toPublicUser } from "@/lib/auth/session";
+import { getAdaptiveSnapshot } from "@/lib/services/adaptive-service";
 
 const updateProfileSchema = z.object({
   name: z.string().trim().min(1).max(80).optional(),
@@ -15,11 +16,12 @@ const updateProfileSchema = z.object({
 
 export async function GET() {
   if (!isDatabaseConfigured()) {
-    return NextResponse.json({ dbConfigured: false, user: null }, { status: 200 });
+    return NextResponse.json({ dbConfigured: false, user: null, adaptive: null }, { status: 200 });
   }
   try {
     const user = await getOrCreateCurrentUser();
-    return NextResponse.json({ dbConfigured: true, user: toPublicUser(user) });
+    const adaptive = await getAdaptiveSnapshot(user);
+    return NextResponse.json({ dbConfigured: true, user: toPublicUser(user), adaptive });
   } catch (error) {
     console.error("[GET /api/profile]", error);
     return NextResponse.json({ error: "Не удалось загрузить профиль." }, { status: 500 });

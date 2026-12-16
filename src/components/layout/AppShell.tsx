@@ -230,7 +230,19 @@ export function AppShell({ children }: { children: React.ReactNode }) {
             </span>
           </div>
           <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[var(--bg-muted)]">
-            <div className="h-full w-[72%] rounded-full bg-[var(--accent)]" />
+            <div
+              className="h-full rounded-full bg-[var(--accent)] transition-all duration-300"
+              style={{
+                width:
+                  userSummary.adaptiveLevel.toLowerCase() === "expert"
+                    ? "100%"
+                    : userSummary.adaptiveLevel.toLowerCase() === "senior"
+                      ? "75%"
+                      : userSummary.adaptiveLevel.toLowerCase() === "junior"
+                        ? "25%"
+                        : "50%",
+              }}
+            />
           </div>
           <div className="mt-2 flex items-center justify-between text-[11px] text-[var(--text-tertiary)]">
             <span>{userSummary.isGuest ? "Гостевой режим" : userSummary.name}</span>

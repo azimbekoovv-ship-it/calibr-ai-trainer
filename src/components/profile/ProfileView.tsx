@@ -54,6 +54,10 @@ export function ProfileView() {
     groq: { configured: boolean; model: string; whisperModel: string };
     telegramConfigured: boolean;
   } | null>(null);
+  const [adaptiveInfo, setAdaptiveInfo] = useState<{
+    sales: { level: string; recentAvg: number | null; progressPercent: number; hint: string };
+    interview: { level: string; recentAvg: number | null; progressPercent: number; hint: string };
+  } | null>(null);
   const [user, setUser] = useState<ProfileUser | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -81,6 +85,9 @@ export function ProfileView() {
           setRoleGoal(profileData.user.roleGoal || "");
           setAdaptiveEnabled(Boolean(profileData.user.adaptiveEnabled));
           setSpeechLang(profileData.user.speechLang === "en-US" ? "en-US" : "ru-RU");
+        }
+        if (profileData?.adaptive) {
+          setAdaptiveInfo(profileData.adaptive);
         }
         if (statusData?.providers) {
           setAiStatus({
@@ -309,12 +316,22 @@ export function ProfileView() {
                 <div className="text-[11px] text-[var(--text-tertiary)]">Продажи и маркетинг</div>
                 <div className="mt-1 flex items-baseline justify-between">
                   <span className="font-mono text-base font-bold uppercase text-[var(--text-primary)]">
-                    {user?.adaptiveSalesLevel || "middle"}
+                    {adaptiveInfo?.sales.level || user?.adaptiveSalesLevel || "middle"}
                   </span>
-                  <Badge tone="neutral">Автокалибровка</Badge>
+                  <Badge tone="neutral" mono>
+                    {adaptiveInfo?.sales.recentAvg !== null && adaptiveInfo?.sales.recentAvg !== undefined
+                      ? `Ср.: ${adaptiveInfo.sales.recentAvg}/100`
+                      : "Автокалибровка"}
+                  </Badge>
+                </div>
+                <div className="mt-2 h-1.5 w-full rounded-full bg-[var(--bg-muted)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)] transition-all"
+                    style={{ width: `${adaptiveInfo?.sales.progressPercent ?? 25}%` }}
+                  />
                 </div>
                 <p className="mt-2 text-[11px] text-[var(--text-secondary)]">
-                  Пересчитывается автоматически после каждой завершённой сессии.
+                  {adaptiveInfo?.sales.hint || "Пересчитывается автоматически после каждой завершённой сессии."}
                 </p>
               </div>
 
@@ -322,12 +339,23 @@ export function ProfileView() {
                 <div className="text-[11px] text-[var(--text-tertiary)]">Собеседования</div>
                 <div className="mt-1 flex items-baseline justify-between">
                   <span className="font-mono text-base font-bold uppercase text-[var(--text-primary)]">
-                    {user?.adaptiveInterviewLevel || "middle"}
+                    {adaptiveInfo?.interview.level || user?.adaptiveInterviewLevel || "middle"}
                   </span>
-                  <Badge tone="neutral">Автокалибровка</Badge>
+                  <Badge tone="neutral" mono>
+                    {adaptiveInfo?.interview.recentAvg !== null && adaptiveInfo?.interview.recentAvg !== undefined
+                      ? `Ср.: ${adaptiveInfo.interview.recentAvg}/100`
+                      : "Автокалибровка"}
+                  </Badge>
+                </div>
+                <div className="mt-2 h-1.5 w-full rounded-full bg-[var(--bg-muted)] overflow-hidden">
+                  <div
+                    className="h-full rounded-full bg-[var(--accent)] transition-all"
+                    style={{ width: `${adaptiveInfo?.interview.progressPercent ?? 25}%` }}
+                  />
                 </div>
                 <p className="mt-2 text-[11px] text-[var(--text-secondary)]">
-                  При средних баллах ≥ 82 система повышает сложность и глубину уточнений.
+                  {adaptiveInfo?.interview.hint ||
+                    "При средних баллах ≥ 82 система повышает сложность и глубину уточнений."}
                 </p>
               </div>
             </CardContent>
